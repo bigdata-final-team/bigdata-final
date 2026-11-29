@@ -148,6 +148,27 @@ def normalize_age(values: pd.Series) -> pd.Series:
     )
 
 
+def age_band(birth_year: pd.Series, ref_year: int | pd.Series) -> pd.Series:
+    """대여이력의 생년을 10살 단위 연령대로 바꾼다. 월별 이용정보·신규가입자와 같은 AGE_ORDER 범주형이다.
+
+    나이 = ref_year − 생년 (연 나이). ref_year는 대여 연도로, 정수 하나나 행마다 다른 Series를 준다.
+    예: age_band(rent["생년"], rent["대여일시"].dt.year)
+    - 19세 이하 "~10대", 20~29세 "20대" … 60~69세 "60대", 70세 이상 "70대이상"
+    - 나이가 config.RENT_AGE_RANGE 밖(생년 0·1901·2099 등)이거나 생년이 없으면 "기타"
+    """
+    age = pd.to_numeric(ref_year, errors="coerce") - pd.to_numeric(
+        birth_year, errors="coerce"
+    )
+    lo, hi = config.RENT_AGE_RANGE
+    valid = age.between(lo, hi)
+    bands = list(AGE_ORDER[:-1])  # "기타" 앞까지
+    edges = [-float("inf"), 20, 30, 40, 50, 60, 70, float("inf")]
+    cut = pd.cut(age.where(valid), bins=edges, right=False, labels=bands)
+    out = pd.Categorical(cut, categories=AGE_ORDER, ordered=True)
+    out[~valid.fillna(False).to_numpy()] = AGE_ORDER[-1]
+    return pd.Series(out, index=birth_year.index, name="연령대")
+
+
 def _to_number(values: pd.Series, dtype: str = "float64") -> pd.Series:
     s = pd.to_numeric(values.astype("string").str.strip(), errors="coerce")
     if dtype.startswith(("Int", "int")):
