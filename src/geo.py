@@ -69,7 +69,7 @@ def nearest(
 def classify_distance(
     dist_m: pd.Series, near_m: float | None = None, far_m: float | None = None
 ) -> pd.Series:
-    """거리(m)를 '역 인근'(≤near_m) / '중간' / '역에서 먼'(>far_m)으로 나눈다. 기준 기본값은 config 임시값."""
+    """거리(m)를 '역 인근'(≤near_m) / '중간' / '역에서 먼'(>far_m)으로 나눈다. 기준 기본값은 config.NEAR_STATION_M·FAR_STATION_M."""
     near_m = config.NEAR_STATION_M if near_m is None else near_m
     far_m = config.FAR_STATION_M if far_m is None else far_m
     cut = pd.cut(

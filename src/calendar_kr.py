@@ -1,6 +1,6 @@
 """한국 공휴일과 평일·휴일 구분, 시간대 구분.
 
-docs 2-1 원칙대로 공휴일은 주말과 같은 "주말·공휴일"로 분류한다.
+공휴일은 주말과 같은 "주말·공휴일"로 분류한다(README "판정 기준"의 평일 = 공휴일을 뺀 날).
 
 공휴일 목록 출처
 - 우주항공청(2024년까지 한국천문연구원) 월력요항, 관보 게재
@@ -24,6 +24,10 @@ WEEKDAY = "평일"
 OFFDAY = "주말·공휴일"
 DAY_KINDS = (WEEKDAY, OFFDAY)
 WEEKDAY_NAMES = ("월", "화", "수", "목", "금", "토", "일")
+AM_BAND = "출근"
+PM_BAND = "퇴근"
+OTHER_BAND = "그 외"
+TIME_BANDS = (AM_BAND, PM_BAND, OTHER_BAND)
 
 KR_HOLIDAYS: dict[str, str] = {
     # 2022
@@ -196,15 +200,13 @@ def day_kind(dates: Iterable, labor_day_as_holiday: bool = False) -> pd.Series:
 
 
 def time_band(hours: Iterable) -> pd.Series:
-    """시간대(0~23)를 '출근' / '퇴근' / '그 외'로 나눈다. 기준은 config의 임시값."""
+    """시간대(0~23)를 '출근' / '퇴근' / '그 외'로 나눈다. 기준은 config.COMMUTE_AM_HOURS·COMMUTE_PM_HOURS."""
     h = pd.Series(hours).astype("Int64")
-    band = pd.Series("그 외", index=h.index)
-    band[h.isin(config.COMMUTE_AM_HOURS).fillna(False)] = "출근"
-    band[h.isin(config.COMMUTE_PM_HOURS).fillna(False)] = "퇴근"
+    band = pd.Series(OTHER_BAND, index=h.index)
+    band[h.isin(config.COMMUTE_AM_HOURS).fillna(False)] = AM_BAND
+    band[h.isin(config.COMMUTE_PM_HOURS).fillna(False)] = PM_BAND
     band[h.isna()] = pd.NA
-    return pd.Series(
-        pd.Categorical(band, categories=("출근", "퇴근", "그 외")), name="시간구분"
-    )
+    return pd.Series(pd.Categorical(band, categories=TIME_BANDS), name="시간구분")
 
 
 def calendar_table(

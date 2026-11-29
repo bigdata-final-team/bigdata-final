@@ -9,9 +9,11 @@
 - 연령대: "~10대"와 "10대"가 섞여 있다 → "~10대"
 - 성별: "M"/"F" 외에 "m"/"f", 빈칸, "\\N" → 대문자, 빈칸과 "\\N"은 결측
 - 지하철 승하차 2025년 파일 끝에 빈 줄이 있다 → 버림
+- 대여이력 2026년분(2026-11-29 받음)은 연 단위 zip이 아니라 월별 csv이고, 자전거구분 컬럼이 없다 → 결측
 
 대여이력(OA-15182)과 대여가능 수량(OA-22382)은 압축을 풀지 않고 zip 안의 csv를 청크로 읽어
-월별 parquet(data/interim/)로 바꾼 뒤, 그 parquet를 읽어 분석한다.
+월별 parquet(data/interim/)로 바꾼 뒤, 그 parquet를 읽어 분석한다. 대여이력 2026년분처럼 zip이 아니라
+달마다 csv로 제공되는 것은 받은 csv를 같은 폴더에 그대로 두면 같은 방식으로 읽는다.
 """
 
 from __future__ import annotations
@@ -22,7 +24,9 @@ import re
 import warnings
 import zipfile
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import IO
 
 import pandas as pd
 
@@ -31,6 +35,7 @@ from .calendar_kr import period_end, period_start
 
 # ---- 값 표기 통일 기준 ---------------------------------------------------------
 AGE_ORDER = ("~10대", "20대", "30대", "40대", "50대", "60대", "70대이상", "기타")
+AGE_OTHER = AGE_ORDER[-1]  # 생년 오류·연령 미상
 AGE_ALIASES = {"10대": "~10대"}
 
 PASS_GROUP = {  # 원본 대여구분코드 → 이용권_대분류
@@ -136,16 +141,62 @@ def normalize_sex(values: pd.Series) -> pd.Series:
 
 
 def normalize_age(values: pd.Series) -> pd.Series:
-    """연령대를 AGE_ORDER 순서의 범주형으로. 표에 없는 값(예: "AGE_009")은 지우지 않고 맨 뒤에 붙인다."""
+    """연령대를 AGE_ORDER 순서의 범주형으로. 표에 없는 값(예: "AGE_009")은 지우지 않고 맨 뒤에 붙인다.
+
+    읽을 때는 남겨 전체 건수에 넣고, 연령을 쓰는 분석에서 drop_other_age()로 '기타'와 함께 뺀다.
+    """
     s = values.astype("string").str.strip().replace(AGE_ALIASES)
     s = s.mask(s.isin(MISSING_TOKENS))
     extra = sorted(set(s.dropna().unique()) - set(AGE_ORDER))
     if extra:
-        warnings.warn(f"연령대 표에 없는 값: {extra} (그대로 둠)", stacklevel=2)
+        warnings.warn(
+            f"연령대 표에 없는 값: {extra} (그대로 둠. 연령을 쓰는 분석에서는 drop_other_age()가 뺀다)",
+            stacklevel=2,
+        )
     return pd.Series(
         pd.Categorical(s, categories=[*AGE_ORDER, *extra], ordered=True),
         index=values.index,
     )
+
+
+def age_band(birth_year: pd.Series, ref_year: int | pd.Series) -> pd.Series:
+    """대여이력의 생년을 10살 단위 연령대로 바꾼다. 월별 이용정보·신규가입자와 같은 AGE_ORDER 범주형이다.
+
+    나이 = ref_year − 생년 (연 나이). ref_year는 대여 연도로, 정수 하나나 행마다 다른 Series를 준다.
+    예: age_band(rent["생년"], rent["대여일시"].dt.year)
+    - 19세 이하 "~10대", 20~29세 "20대" … 60~69세 "60대", 70세 이상 "70대이상"
+    - 나이가 config.RENT_AGE_RANGE 밖(생년 0·1901·2099 등)이거나 생년이 없으면 "기타"
+    """
+    age = pd.to_numeric(ref_year, errors="coerce") - pd.to_numeric(
+        birth_year, errors="coerce"
+    )
+    lo, hi = config.RENT_AGE_RANGE
+    valid = age.between(lo, hi)
+    bands = list(AGE_ORDER[:-1])  # "기타" 앞까지
+    edges = [-float("inf"), 20, 30, 40, 50, 60, 70, float("inf")]
+    cut = pd.cut(age.where(valid), bins=edges, right=False, labels=bands)
+    out = pd.Categorical(cut, categories=AGE_ORDER, ordered=True)
+    out[~valid.fillna(False).to_numpy()] = AGE_ORDER[-1]
+    return pd.Series(out, index=birth_year.index, name="연령대")
+
+
+def drop_other_age(df: pd.DataFrame, col: str = "연령대") -> pd.DataFrame:
+    """연령대가 '기타'(생년 오류·연령 미상), 연령대 표에 없는 코드(신규가입자 "AGE_009" 등), 빈 값인 행을 뺀다.
+
+    연령을 쓰는 분석(④ 연령대별 등)에서만 쓴다. 남는 연령대는 ~10대 … 70대이상 7개다.
+    팀 기준(README "판정 기준"): '기타'와 표에 없는 코드는 연령을 쓰는 데이터에서만 버리고, 전체 이용량·이용 유형
+    집계에는 남긴다. 범주형이면 뺀 범주도 지워 교차표·그래프에 빈 칸으로 나오지 않게 한다.
+    예: by_age = loaders.drop_other_age(rent); pd.crosstab(by_age["연령대"], by_age["이용유형"])
+    """
+    bands = AGE_ORDER[:-1]  # "기타" 앞까지
+    keep = df[col].astype("string").isin(bands).fillna(False).to_numpy(dtype=bool)
+    out = df[keep].copy()
+    dtype = out[col].dtype
+    if isinstance(dtype, pd.CategoricalDtype):
+        unused = [c for c in dtype.categories if c not in bands]
+        if unused:
+            out[col] = out[col].cat.remove_categories(unused)
+    return out
 
 
 def _to_number(values: pd.Series, dtype: str = "float64") -> pd.Series:
@@ -481,23 +532,49 @@ def zip_csv_members(zip_path: str | Path) -> list[tuple[str, zipfile.ZipInfo]]:
     return sorted(members, key=lambda x: x[0])
 
 
-def _zip_paths(folder: str, year: int) -> list[Path]:
-    paths = sorted(
-        p for p in (config.DATA_RAW / folder).glob("*.zip") if str(year) in p.name
-    )
-    if not paths:
-        raise FileNotFoundError(f"data/raw/{folder}/에 {year}년 zip이 없다")
-    return paths
+_MONTH_CSV = re.compile(r"_(\d{2})(0[1-9]|1[0-2])\.csv$", flags=re.IGNORECASE)
+
+
+def _month_files(
+    folder: str, year: int
+) -> list[tuple[str, Path, zipfile.ZipInfo | None]]:
+    """그 해 월별 csv 목록 [(월, 파일, zip 속 항목 또는 None)].
+
+    연 단위 zip(이름에 연도) 속 csv와, 달마다 따로 받은 csv(이름 끝이 _YYMM.csv, 대여이력 2026년분)를 모두 찾는다.
+    """
+    root = config.DATA_RAW / folder
+    found: list[tuple[str, Path, zipfile.ZipInfo | None]] = []
+    for zip_path in sorted(p for p in root.glob("*.zip") if str(year) in p.name):
+        found += [(ym, zip_path, info) for ym, info in zip_csv_members(zip_path)]
+    for csv_path in sorted(root.glob("*.csv")):
+        m = _MONTH_CSV.search(csv_path.name)
+        if m and 2000 + int(m.group(1)) == year:
+            found.append((f"20{m.group(1)}-{m.group(2)}", csv_path, None))
+    if not found:
+        raise FileNotFoundError(f"data/raw/{folder}/에 {year}년 zip이나 월별 csv가 없다")
+    months = [ym for ym, _, _ in found]
+    dup = sorted({ym for ym in months if months.count(ym) > 1})
+    if dup:
+        raise ValueError(f"data/raw/{folder}/에 같은 달 파일이 둘 이상 있다: {dup}")
+    return sorted(found, key=lambda x: x[0])
+
+
+@contextmanager
+def _open_month(path: Path, info: zipfile.ZipInfo | None) -> Iterator[IO[bytes]]:
+    if info is None:
+        with open(path, "rb") as fh:
+            yield fh
+    else:
+        with zipfile.ZipFile(path) as zf, zf.open(info) as fh:
+            yield fh
 
 
 def available_months(folder: str, year: int) -> list[str]:
-    """data/raw/<folder>/의 그 해 zip들에 들어 있는 달 목록 ("2024-01", ...)."""
-    return sorted(
-        {ym for p in _zip_paths(folder, year) for ym, _ in zip_csv_members(p)}
-    )
+    """data/raw/<folder>/의 그 해 zip·월별 csv에 들어 있는 달 목록 ("2024-01", ...)."""
+    return [ym for ym, _, _ in _month_files(folder, year)]
 
 
-def _iter_zip_chunks(
+def _iter_month_chunks(
     folder: str,
     year: int,
     months: Iterable[str] | None,
@@ -506,35 +583,32 @@ def _iter_zip_chunks(
     clean: Callable[[pd.DataFrame], pd.DataFrame],
     chunksize: int,
 ) -> Iterator[tuple[str, pd.DataFrame]]:
-    """zip 속 월별 csv를 청크로 읽어 (월, clean(청크))를 내놓는다. read_columns는 표준 컬럼명."""
+    """월별 csv(zip 속이나 따로 받은 것)를 청크로 읽어 (월, clean(청크))를 내놓는다. read_columns는 표준 컬럼명."""
     wanted = set(months) if months is not None else None
     read = set(read_columns)
-    for zip_path in _zip_paths(folder, year):
-        with zipfile.ZipFile(zip_path) as zf:
-            for ym, info in zip_csv_members(zip_path):
-                if wanted is not None and ym not in wanted:
-                    continue
-                with zf.open(info) as fh:
-                    encoding = detect_encoding(fh.read(_SAMPLE_BYTES))
-                with zf.open(info) as fh:
-                    header = list(pd.read_csv(fh, nrows=0, encoding=encoding).columns)
-                std = _standard_names(header, mapping, info.filename)
-                usecols = [
-                    raw for raw, name in zip(header, std, strict=True) if name in read
-                ]
-                with zf.open(info) as fh:
-                    reader = pd.read_csv(
-                        fh,
-                        usecols=usecols,
-                        dtype=str,
-                        keep_default_na=False,
-                        encoding=encoding,
-                        encoding_errors="replace",
-                        chunksize=chunksize,
-                    )
-                    for chunk in reader:
-                        chunk.columns = [mapping[str(c).strip()] for c in chunk.columns]
-                        yield ym, clean(chunk)
+    for ym, path, info in _month_files(folder, year):
+        if wanted is not None and ym not in wanted:
+            continue
+        where = info.filename if info is not None else path.name
+        with _open_month(path, info) as fh:
+            encoding = detect_encoding(fh.read(_SAMPLE_BYTES))
+        with _open_month(path, info) as fh:
+            header = list(pd.read_csv(fh, nrows=0, encoding=encoding).columns)
+        std = _standard_names(header, mapping, where)
+        usecols = [raw for raw, name in zip(header, std, strict=True) if name in read]
+        with _open_month(path, info) as fh:
+            reader = pd.read_csv(
+                fh,
+                usecols=usecols,
+                dtype=str,
+                keep_default_na=False,
+                encoding=encoding,
+                encoding_errors="replace",
+                chunksize=chunksize,
+            )
+            for chunk in reader:
+                chunk.columns = [mapping[str(c).strip()] for c in chunk.columns]
+                yield ym, clean(chunk)
 
 
 def _months_to_build(
@@ -546,7 +620,7 @@ def _months_to_build(
         missing = sorted(wanted - set(todo))
         if missing:
             raise ValueError(
-                f"{folder} {year}년 zip에 없는 달: {missing}. 있는 달: {todo}"
+                f"{folder} {year}년 파일에 없는 달: {missing}. 있는 달: {todo}"
             )
         todo = [m for m in todo if m in wanted]
     if not overwrite:
@@ -714,17 +788,22 @@ def iter_rent_history(
     columns: Iterable[str] = RENT_DEFAULT_COLUMNS,
     chunksize: int = 1_000_000,
 ) -> Iterator[tuple[str, pd.DataFrame]]:
-    """대여이력 zip을 풀지 않고 청크 단위로 읽는다. ("2024-01", 정리된 청크)를 차례로 내놓는다.
+    """대여이력(연 단위 zip, 2026년분은 월별 csv)을 청크 단위로 읽는다. ("2024-01", 정리된 청크)를 차례로 내놓는다.
 
     months=["2024-03"]처럼 일부 달만 읽을 수 있다. 한 달 csv가 수백 MB라 통째로 읽지 않는다.
+    파일에 없는 컬럼은 결측으로 채운다(2026년분에는 자전거구분이 없다).
     """
     cols = list(columns)
     _check_columns(cols, RENT_COLUMNS.values())
 
     def clean(chunk: pd.DataFrame) -> pd.DataFrame:
-        return _clean_rent(chunk)[cols]
+        out = _clean_rent(chunk)
+        for col in cols:
+            if col not in out:
+                out[col] = pd.Series(pd.NA, index=out.index, dtype="category")
+        return out[cols]
 
-    yield from _iter_zip_chunks(
+    yield from _iter_month_chunks(
         "rent_history", year, months, RENT_COLUMNS, cols, clean, chunksize
     )
 
@@ -739,7 +818,7 @@ def rent_history_to_parquet(
     """대여이력 한 해를 data/interim/rent_history/YYYY-MM.parquet 월별 파일로 바꾼다.
 
     이미 만든 달은 건너뛰므로 노트북을 다시 실행해도 빠르다. 컬럼을 바꿨으면 overwrite=True로 다시 만든다.
-    한 해 전체는 시간이 오래 걸린다(csv 약 7GB). 처음에는 months=["2024-05"]처럼 한 달로 시험해 본다.
+    한 해 전체는 시간이 오래 걸린다(2024년 csv 약 8GB). 처음에는 months=["2024-05"]처럼 한 달로 시험해 본다.
     """
     out_dir = config.DATA_INTERIM / "rent_history"
     todo = _months_to_build("rent_history", year, months, out_dir, overwrite)
@@ -761,7 +840,7 @@ def load_rent_history(
     filters는 pyarrow 형식: [("이용시간_분", ">", 0)]
 
     원본 값은 거르지 않고 그대로 둔다. 2024-12 기준으로 확인한 것:
-    - 생년에 0, 2099 같은 값이 있다 → 연령 분석 전에 범위를 정해 거른다
+    - 생년에 0, 1901, 2099 같은 값이 있다 → age_band()가 연령대로 바꾸면서 '기타'로 보낸다
     - 반납대여소번호가 빈 기록이 있다(약 0.5%). 대여소 목록에 없는 반납 번호(00003, 099xx, 88888)도
       아주 조금 있다(센터·정비 코드로 보임)
     - 이용시간 0분, 이용거리 0m 기록이 있다 → 제외 기준은 분석에서 정한다
@@ -817,7 +896,7 @@ def iter_availability(
     def clean(chunk: pd.DataFrame) -> pd.DataFrame:
         return _clean_availability(chunk)[cols]
 
-    yield from _iter_zip_chunks(
+    yield from _iter_month_chunks(
         "availability", year, months, AVAILABILITY_COLUMNS, read, clean, chunksize
     )
 

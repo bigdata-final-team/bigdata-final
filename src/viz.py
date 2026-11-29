@@ -7,7 +7,7 @@
 그래프마다:
     fig, ax = plt.subplots()
     ...
-    viz.add_source(fig, "rent_history", "stations", note=config.provisional_note())
+    viz.add_source(fig, "rent_history", "stations", note=config.criteria_note())
     viz.save_fig(fig, "02_통근지수_지도")
 """
 
@@ -83,7 +83,7 @@ def add_source(
     note: str | None = None,
     fontsize: float = 8,
 ) -> Annotation:
-    """그림의 모든 축(눈금·축 이름·범례 포함) 아래 왼쪽에 출처를 적는다. note는 한계·임시값 안내.
+    """그림의 모든 축(눈금·축 이름·범례 포함) 아래 왼쪽에 출처를 적는다. note는 판정 기준(config.criteria_note())·한계 안내.
 
     위치는 그릴 때마다 다시 계산되므로 축 이름이나 범례와 겹치지 않는다.
     """
