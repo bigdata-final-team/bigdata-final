@@ -200,7 +200,7 @@ def day_kind(dates: Iterable, labor_day_as_holiday: bool = False) -> pd.Series:
 
 
 def time_band(hours: Iterable) -> pd.Series:
-    """시간대(0~23)를 '출근' / '퇴근' / '그 외'로 나눈다. 기준은 config의 임시값."""
+    """시간대(0~23)를 '출근' / '퇴근' / '그 외'로 나눈다. 기준은 config.COMMUTE_AM_HOURS·COMMUTE_PM_HOURS."""
     h = pd.Series(hours).astype("Int64")
     band = pd.Series(OTHER_BAND, index=h.index)
     band[h.isin(config.COMMUTE_AM_HOURS).fillna(False)] = AM_BAND
