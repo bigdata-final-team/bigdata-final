@@ -141,12 +141,18 @@ def normalize_sex(values: pd.Series) -> pd.Series:
 
 
 def normalize_age(values: pd.Series) -> pd.Series:
-    """연령대를 AGE_ORDER 순서의 범주형으로. 표에 없는 값(예: "AGE_009")은 지우지 않고 맨 뒤에 붙인다."""
+    """연령대를 AGE_ORDER 순서의 범주형으로. 표에 없는 값(예: "AGE_009")은 지우지 않고 맨 뒤에 붙인다.
+
+    읽을 때는 남겨 전체 건수에 넣고, 연령을 쓰는 분석에서 drop_other_age()로 '기타'와 함께 뺀다.
+    """
     s = values.astype("string").str.strip().replace(AGE_ALIASES)
     s = s.mask(s.isin(MISSING_TOKENS))
     extra = sorted(set(s.dropna().unique()) - set(AGE_ORDER))
     if extra:
-        warnings.warn(f"연령대 표에 없는 값: {extra} (그대로 둠)", stacklevel=2)
+        warnings.warn(
+            f"연령대 표에 없는 값: {extra} (그대로 둠. 연령을 쓰는 분석에서는 drop_other_age()가 뺀다)",
+            stacklevel=2,
+        )
     return pd.Series(
         pd.Categorical(s, categories=[*AGE_ORDER, *extra], ordered=True),
         index=values.index,
@@ -175,17 +181,21 @@ def age_band(birth_year: pd.Series, ref_year: int | pd.Series) -> pd.Series:
 
 
 def drop_other_age(df: pd.DataFrame, col: str = "연령대") -> pd.DataFrame:
-    """연령대가 '기타'(생년 오류·연령 미상)이거나 빈 행을 뺀다. 연령을 쓰는 분석(④ 연령대별 등)에서만 쓴다.
+    """연령대가 '기타'(생년 오류·연령 미상), 연령대 표에 없는 코드(신규가입자 "AGE_009" 등), 빈 값인 행을 뺀다.
 
-    팀 기준(README "판정 기준"): '기타'는 연령을 쓰는 데이터에서만 버리고, 전체 이용량·이용 유형 집계에는 남긴다.
-    범주형이면 '기타' 범주도 지워 교차표·그래프에 빈 칸으로 나오지 않게 한다.
+    연령을 쓰는 분석(④ 연령대별 등)에서만 쓴다. 남는 연령대는 ~10대 … 70대이상 7개다.
+    팀 기준(README "판정 기준"): '기타'와 표에 없는 코드는 연령을 쓰는 데이터에서만 버리고, 전체 이용량·이용 유형
+    집계에는 남긴다. 범주형이면 뺀 범주도 지워 교차표·그래프에 빈 칸으로 나오지 않게 한다.
     예: by_age = loaders.drop_other_age(rent); pd.crosstab(by_age["연령대"], by_age["이용유형"])
     """
-    age = df[col].astype("string")
-    out = df[(age.notna() & (age != AGE_OTHER)).fillna(False).to_numpy()].copy()
+    bands = AGE_ORDER[:-1]  # "기타" 앞까지
+    keep = df[col].astype("string").isin(bands).fillna(False).to_numpy(dtype=bool)
+    out = df[keep].copy()
     dtype = out[col].dtype
-    if isinstance(dtype, pd.CategoricalDtype) and AGE_OTHER in dtype.categories:
-        out[col] = out[col].cat.remove_categories([AGE_OTHER])
+    if isinstance(dtype, pd.CategoricalDtype):
+        unused = [c for c in dtype.categories if c not in bands]
+        if unused:
+            out[col] = out[col].cat.remove_categories(unused)
     return out
 
 
