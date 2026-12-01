@@ -224,7 +224,7 @@ bigdata-final/
 │  └─ processed/   전처리·집계를 마친 데이터 (git 포함)
 ├─ notebooks/      분석 단계별 Jupyter 노트북
 ├─ src/            여러 노트북에서 같이 쓰는 함수와 설정값 (.py)
-├─ figures/        발표용 그림 (viz.save_fig가 처음 저장할 때 만든다)
+├─ figures/        분석 그림. 노트북마다 figures/<노트북 파일 이름>/ 폴더 (viz.save_fig가 만든다)
 ├─ scripts/        데이터 Release 묶기·받기(data_release.py), 클라우드 세션 준비(cloud_setup.sh)
 ├─ check_env.py      환경 설치 확인 스크립트
 ├─ environment.yml   conda env 정의 (로컬 설치용)
@@ -326,8 +326,10 @@ import pandas as pd
 
 from src import calendar_kr, config, geo, loaders, metrics, routes, viz
 
-viz.setup_plot()       # 한글 폰트, 마이너스 기호, seaborn 스타일
+viz.setup_plot(notebook="02_usage")   # 한글 폰트, 마이너스 기호, seaborn 스타일, 그림 폴더 figures/02_usage/
 ```
+
+`notebook`에는 그 노트북의 파일 이름(`.ipynb` 뺀 것)을 적습니다. 그림을 저장하지 않는 노트북(`01_preprocessing`)은 `viz`를 안 써도 됩니다.
 
 import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 다르면 CI `lint`가 실패하니 `ruff check --fix`로 고칩니다. 노트북도 미사용 import(F401) 검사 대상이라, 위 `from src import ...`에서 그 노트북이 쓰지 않는 모듈은 뺍니다.
 
@@ -341,7 +343,7 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 | `routes` | ② 출퇴근 노선 판별: 달 × 출근·퇴근 구간 × 노선별 평일 출현일수, 월별 판정(= 그 달 출퇴근 노선), 이용 유형(출퇴근, 여가·생활), 저이용 대여소 | `build_route_stats(months)`, `flag_repeated_routes(stats)`, `mark_reverse_pairs()`, `use_type()`, `use_type_counts()`, `station_rentals()` |
 | `metrics` | ② 교차 확인: 주말 기준선 통근 비중 | `hourly_daily_mean()`, `commute_share()`, `station_commute_index()` |
 | `geo` | 거리, 가장 가까운 지하철역, 역 인근 구분 | `add_station_proximity(대여소, 역)`, `haversine_m()` |
-| `viz` | 그래프·표 출처 표기, 숫자 축, 그림 저장 | `add_source(fig, "rent_history")`, `table_with_source()`, `comma_axis()`, `percent_axis()`, `save_fig()` |
+| `viz` | 그래프·표 출처 표기, 숫자 축, 그림 저장(`figures/<노트북 파일 이름>/`) | `setup_plot(notebook="02_usage")`, `add_source(fig, "rent_history")`, `table_with_source()`, `comma_axis()`, `percent_axis()`, `save_fig(fig, name)` |
 
 함수마다 무엇을 받고 무엇을 돌려주는지는 [`notebooks/00_src_guide.ipynb`](notebooks/00_src_guide.ipynb)에서 실제 데이터로 실행한 예시로 볼 수 있습니다.
 
@@ -353,22 +355,40 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 - 확장자만 .csv인 엑셀 파일, 머리글 없는 파일, UTF-8과 cp949가 섞인 것도 알아서 읽는다.
 - 원본에 있는 이상값(생년 0·2099, 센터·정비 대여소 코드 등)은 지우지 않는다. 각 함수 설명에 적어 두었으니 분석에서 기준을 정해 거른다.
 
+### figures/ — 분석 그림
+
+노트북이 만든 그래프 등의 그림은 `figures/<노트북 파일 이름>/`에 저장합니다. 폴더 이름은 노트북 파일 이름에서 `.ipynb`만 뺀 것입니다.
+
+```
+figures/
+├─ 02_usage/       02_usage.ipynb의 그림 (02_연도별_이용건수.png …)
+├─ 03_routes/
+├─ 04_compare/
+└─ 06_forecast/
+```
+
+- 첫 셀에서 `viz.setup_plot(notebook="02_usage")`로 노트북 이름을 정하고, 그림은 `viz.save_fig(fig, "02_연도별_이용건수")`로 저장합니다. → `figures/02_usage/02_연도별_이용건수.png`. 폴더가 없으면 만듭니다.
+- `notebook`을 정하지 않고 `save_fig`를 부르면 오류가 납니다. `notebooks/`에 없는 이름을 적어도 오류가 납니다. `fig.savefig()`·`plt.savefig()`로 직접 저장하지 않습니다.
+- 노트북 이름을 바꾸면 `notebook` 값을 고치고 `figures/`의 폴더도 같은 이름으로 옮깁니다(`git mv`). 복사본(`03_routes_kim.ipynb`)은 `notebook="03_routes_kim"`으로 바꿔 원래 노트북 폴더와 섞이지 않게 합니다.
+- png는 Git LFS로 올라갑니다.
+
 ## 분석 규칙
 
 - 노트북은 처음부터 순서대로 실행하면 같은 결과가 나와야 합니다. PR 전에 **Restart & Run All** 실행으로 확인하고, 파일 경로는 상대경로로 씁니다.
 - 수치는 추측하지 않고 코드로 계산한 값만 씁니다. 발표 자료의 숫자도 노트북 출력에서 가져옵니다.
 - 모든 그래프와 표에 데이터 출처를 적습니다.
+- 그림은 `viz.save_fig()`로 `figures/<노트북 파일 이름>/`에 저장합니다 ([figures/](#figures--분석-그림)).
 - 서울시 보도자료는 공공누리 4유형(변경금지)입니다. 출처를 밝히고 내용을 바꾸지 않고 인용만 합니다.
 
 ### 한글 폰트와 출처 표기
 
-`viz.setup_plot()`이 Windows(맑은 고딕)·macOS·Linux에서 한글 폰트를 찾아 설정합니다. 출처는 `config.SOURCES`의 키로 적습니다. 판정 기준은 `config.criteria_note()`로 함께 적습니다. 그 결과에 쓴 기준만 고릅니다: `"hours"`(출퇴근 시간대), `"routes"`(출퇴근 노선), `"stations"`(저이용 대여소 제외), `"proximity"`(역 거리). 생략하면 `"hours"`, `"routes"`입니다.
+`viz.setup_plot()`이 Windows(맑은 고딕)·macOS·Linux에서 한글 폰트를 찾아 설정합니다. 맑은 고딕에 없는 `−`(U+2212) 같은 글자는 DejaVu Sans로 채워 네모로 깨지지 않게 합니다. 출처는 `config.SOURCES`의 키로 적습니다. 판정 기준은 `config.criteria_note()`로 함께 적습니다. 그 결과에 쓴 기준만 고릅니다: `"hours"`(출퇴근 시간대), `"routes"`(출퇴근 노선), `"stations"`(저이용 대여소 제외), `"proximity"`(역 거리). 생략하면 `"hours"`, `"routes"`입니다.
 
 ```python
 fig, ax = plt.subplots()
 # ... 그래프 그리기 ...
 viz.add_source(fig, "rent_history", "stations", note=config.criteria_note())  # 출처 + 판정 기준
-viz.save_fig(fig, "03_출퇴근노선_시간대")     # figures/03_출퇴근노선_시간대.png
+viz.save_fig(fig, "03_출퇴근노선_시간대")     # figures/03_routes/03_출퇴근노선_시간대.png (첫 셀 notebook="03_routes")
 
 viz.table_with_source(df, "usage_monthly", precision=1)   # 표 아래에 출처를 단다
 ```

@@ -20,7 +20,8 @@ DATA_INTERIM = (
 DATA_PROCESSED = (
     ROOT / "data" / "processed"
 )  # 분석용 결과 (git 포함, 공개 저장소에 올라감)
-FIGURES = ROOT / "figures"  # 발표용 그림
+# 분석 그림. 노트북마다 figures/<노트북 파일 이름>/에 저장한다 (viz.setup_plot(notebook=...), viz.save_fig)
+FIGURES = ROOT / "figures"
 
 # ---- 팀이 정한 값 ------------------------------------------------------------
 # README "판정 기준" 표와 같은 값이다. 바꿀 때는 README와 여기를 같이 고친다.
