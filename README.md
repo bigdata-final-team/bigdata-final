@@ -25,7 +25,7 @@
 
 ### 출퇴근 이용을 찾는 방법
 
-데이터에는 이용 목적이 없습니다. 그래서 대여이력의 노선(대여 대여소 → 반납 대여소)을 단위로 보고, **평일 출근 시간이나 퇴근 시간에 반복해서 나타나는 노선**을 출퇴근 노선으로 봅니다. 반복은 1시간 단위가 아니라 출근 구간(07~09시)과 퇴근 구간(17~20시) 단위로 셉니다. 한 달 평일 중 (평일 수 − 2)일 이상 나타나야 반복으로 칩니다(연차 등으로 이틀까지 빠질 수 있다고 봄). 15일 이하로 나타난 노선은 출퇴근으로 보지 않습니다. 이렇게 해마다 판정해 2024년과 2025년 모두 출퇴근 노선인 것만 출퇴근 노선으로 씁니다(한 해에만 나온 반복은 우연일 수 있어 뺀다).
+데이터에는 이용 목적이 없습니다. 그래서 대여이력의 노선(대여 대여소 → 반납 대여소)을 단위로 보고, **평일 출근 시간이나 퇴근 시간에 반복해서 나타나는 노선**을 출퇴근 노선으로 봅니다. 반복은 1시간 단위가 아니라 출근 구간(07~09시)과 퇴근 구간(17~20시) 단위로 셉니다. 한 달 평일 중 (평일 수 − 2)일 이상 나타나야 반복으로 칩니다(연차 등으로 이틀까지 빠질 수 있다고 봄). 15일 이하로 나타난 노선은 출퇴근으로 보지 않습니다. 판정은 달마다 따로 해서, 그 달 반복된 노선이 그 달의 출퇴근 노선입니다(기간 중에 새로 생기거나 없어진 출퇴근 노선도 그 달에는 출퇴근으로 잡힌다).
 
 ```text
 예) 평일 출근 시간(07~09시)에 A 대여소 → B 대여소 이동이 거의 매일 나타나고
@@ -51,7 +51,7 @@
 
 ## 분석 흐름
 
-분석에 앞서 `01_preprocessing.ipynb`에서 원본을 분석용 표로 만들어 `data/processed/`에 저장합니다. 01은 분석 노트북마다 절을 나눠, 그 노트북에 필요한 전처리만 자기 절에 추가합니다([협업 규칙](CONTRIBUTING.md#노트북-규칙)). 지금은 02용 절(월별 이용건수·신규가입 집계), 03·04용 절(대여이력 → 월별 parquet 변환, 출퇴근 노선 판정과 이용 유형 집계), 05용 절(대여이력의 연령대 × 이용 유형 월별 집계)이 있습니다. 아래 ①~⑤는 노트북 `02`~`06`입니다.
+분석에 앞서 `01_preprocessing.ipynb`에서 원본을 분석용 표로 만들어 `data/processed/`에 저장합니다. 01은 분석 노트북마다 절을 나눠, 그 노트북에 필요한 전처리만 자기 절에 추가합니다([협업 규칙](CONTRIBUTING.md#노트북-규칙)). 지금은 02용 절(월별 이용건수·신규가입 집계)과 03·04용 절(대여이력 → 월별 parquet 변환, 출퇴근 노선 판정과 이용 유형 집계)이 있습니다. 05는 03·04용 절이 만든 `use_type_age_monthly`를 씁니다. 아래 ①~⑤는 노트북 `02`~`06`입니다.
 
 1. **이용현황** · `02_usage.ipynb`
    - 따릉이 이용이 늘고 있는지 줄고 있는지 판단한다. 공개 데이터에는 고유 이용자 수가 없어 이용건수와 신규 가입건수로 본다
@@ -62,7 +62,7 @@
 2. **출퇴근 노선 판별** · `03_routes.ipynb` (핵심)
    - 대여이력을 달 × 시간 구간(출근·퇴근·그 외) × 노선(대여 대여소 → 반납 대여소)으로 집계한다
    - 월별 판정: 그 달 평일 중 (평일 수 − 2)일 이상, 최소 16일 출근 구간이나 퇴근 구간에 나타나는 노선을 표시한다
-   - 해마다 판정해 2024년과 2025년 모두 출퇴근 노선인 (구간, 노선)만 남겨 오판을 줄인다. 2026년 상반기는 이 노선에 월별 판정만 적용한다
+   - 달마다 따로 판정한다. 그 달 월별 판정을 넘은 노선이 그 달의 출퇴근 노선이고, 다른 달·다른 해에도 반복됐는지는 보지 않는다
    - 출근 A → B, 퇴근 B → A처럼 반대 방향이 함께 반복되면 출퇴근 근거를 보강한다
    - 평일에 출퇴근 노선으로 탄 이용이 아니면 모두 여가·생활로 묶는다 (주말·공휴일 이용, 왕복 이용, 출퇴근 시간대 밖 이용 포함)
    - 출퇴근 노선 수와 노선별 이용 건수를 산출한다
@@ -78,7 +78,7 @@
    - ①에서 본 연령대·성별 구성의 변화가 어떤 이용 유형에서 오는지 본다. 성별도 같은 방식으로 보고, 성별 결측은 빼되 결측 비중을 함께 적는다. ①의 7절에 넘긴 질문이 있다
    - 연령대는 10살 단위(~10대, 20대 … 60대, 70대이상)로 자른다. 연령대 '기타'(생년 오류 포함)와 연령대 표에 없는 코드(이상치)는 여기서만 뺀다
    - 연령대 × 이용 유형(출퇴근, 여가·생활) 교차, 연령 구성의 연도별 변화
-   - 데이터: 연령대 × 이용 유형은 01의 5절이 대여이력으로 만든 `rent_age_type_monthly`(2024년 1월~2026년 6월. 노선 판정이 대여이력에만 있어서), 2022년부터의 연령 구성은 `usage_monthly_agg`, 신규가입자는 `new_members_monthly`
+   - 데이터: 연령대 × 이용 유형은 01의 3절이 대여이력으로 만든 `use_type_age_monthly`(2024년 1월~2026년 6월. 노선 판정이 대여이력에만 있어서), 2022년부터의 연령 구성은 `usage_monthly_agg`, 신규가입자는 `new_members_monthly`
    - 신규가입자의 연령대 구성과 연도별 변화를 이용 쪽 연령 구성 변화와 나란히 본다. 이용 구성의 변화가 새로 가입한 연령대에서 오는지 확인하는 보조 자료다. 신규가입자에는 이용 유형이 없어 연령대로만 나눈다. 기간은 2022년 1월~2026년 6월 (`loaders.load_new_members(*config.TREND_PERIOD)`)
 5. **이용 방향 예측** · `06_forecast.ipynb`
    - 이용 유형별·연령대별 시계열을 만들고 Prophet으로 추세와 계절성을 분해한다
@@ -108,7 +108,7 @@
 | 반복을 세는 시간 단위 | 1시간 단위가 아니라 **출근 구간·퇴근 구간** 단위. 구간 안이면 몇 시에 탔든 같은 날로 센다 (07:50에 탄 날과 08:10에 탄 날은 둘 다 출근 구간 출현). 출근과 퇴근은 따로 판정한다 | `calendar_kr.time_band()`, `routes.flag_repeated_routes()` | ② |
 | 출퇴근 노선 반복 기준 (월별 판정) | 한 달 평일(공휴일 제외) 중 **(그 달 평일 수 − 2)일 이상** 출근 구간이나 퇴근 구간에 나타난 노선. 연차 등으로 한 달에 이틀까지는 빠질 수 있다고 본다. 달마다 따로 판정한다 (예: 2024년 12월은 평일 21일이라 19일 이상) | `config.COMMUTE_ABSENT_DAYS = 2` | ② |
 | 출퇴근 노선 최소 출현일수 | 한 달에 **15일 이하**로 나타난 노선은 평일 수와 상관없이 출퇴근이 아니다(최소 16일). 평일이 17일인 2026년 2월에만 위 기준보다 엄격해진다 | `config.COMMUTE_MIN_DAYS = 16` | ② |
-| 노선 판정 기간 | **해마다 판정**하고 **2024년과 2025년 모두** 출퇴근 노선인 (구간, 노선)만 출퇴근 노선으로 쓴다. 한 해의 출퇴근 노선 = 그 해 한 달이라도 월별 판정을 넘은 (구간, 노선). 어느 달이든 그 달 월별 판정도 넘어야 출퇴근이다. 2026년 상반기는 예측 검증 기간이라 판정 연도에 넣지 않고 이 노선에 월별 판정만 적용한다 | `config.ROUTE_YEARS = (2024, 2025)`, `routes.yearly_commute_routes()`, `routes.confirmed_routes()`, `routes.restrict_to_confirmed()` | ② ③ ④ ⑤ |
+| 노선 판정 기간 | **달마다 따로 판정**한다. 그 달 월별 판정을 넘은 (구간, 노선)이 그 달의 출퇴근 노선이고, 다른 달·다른 해에도 반복됐는지는 보지 않는다. 여러 해에 모두 나온 노선만 남기면 기간 중에 새로 생기거나 없어진 출퇴근 노선이 여가·생활로 섞이기 때문이다. 2026년 상반기도 같은 방식이다 (2026-12-01 정함. 그전에는 해마다 판정해 2024·2025년 모두 출퇴근 노선인 것만 썼다) | `routes.flag_repeated_routes()` | ② ③ ④ ⑤ |
 | 이용 유형 | **출퇴근**과 **여가·생활** 두 가지. 여가와 생활은 데이터로 확실히 나누기 어려워 하나로 묶는다. 평일에 출퇴근 노선으로, 그 노선이 반복된 구간에 탄 이용이 아니면 모두 여가·생활. 출퇴근 시간대 밖 이용은 같은 노선이 반복돼도 여가·생활 | `config.USE_TYPES`, `routes.use_type()` | ② ③ ④ ⑤ |
 | 연령대 구간 | 10살 단위: ~10대, 20대 … 60대, 70대이상 (월별 이용정보·신규가입자와 같은 구간). 대여이력은 대여 연도 − 생년으로 나이를 구해 같은 구간에 넣고, 13~99세 밖이면 생년 오류로 보고 '기타'에 넣는다 | `config.RENT_AGE_RANGE`, `loaders.age_band()` | ④ |
 | 연령대 '기타'·이상치 | 연령을 쓰는 분석(④ 등)에서만 '기타' 행과 연령대 표에 없는 코드(신규가입자 2025-04-07~09의 `AGE_009` 5건 등)를 뺀다. 전체 이용량·이용 유형 집계에는 남긴다 | `loaders.drop_other_age()` | ① ④ ⑤ |
@@ -124,9 +124,9 @@
 
 | 항목 | 지금 상태 | 단계 |
 |------|-----------|:----:|
-| 현재 이용 결과 기간 | 미정. ③ 산출(현재 이용 구성)을 판정 연도마다 낼지, 가장 최근 해만 낼지 | ③ |
+| 현재 이용 결과 기간 | 미정. ③ 산출(현재 이용 구성)을 해마다 낼지, 가장 최근 해만 낼지 | ③ |
 
-판정 기준에 따라 출퇴근 노선 수가 달라지므로, 빠져도 되는 날 수(`flag_repeated_routes(stats, absent_days=0)`, `absent_days=4` 등)나 판정 연도(`confirmed_routes(yearly, years=[2024])`)를 바꿔 가며 결과가 얼마나 변하는지도 함께 보여 줍니다. 발표 전 선행연구를 RISS·DBpia에서 추가로 찾습니다.
+판정 기준에 따라 출퇴근 노선 수가 달라지므로, 빠져도 되는 날 수(`flag_repeated_routes(stats, absent_days=0)`, `absent_days=4` 등)를 바꿔 가며 결과가 얼마나 변하는지도 함께 보여 줍니다. 발표 전 선행연구를 RISS·DBpia에서 추가로 찾습니다.
 
 ## 해석 원칙과 한계
 
@@ -278,7 +278,6 @@ data/raw/
 | `use_type_dist_bins.parquet` | 연도 × 이용유형 × 지표(거리·시간) × 구간별 이용건수 | 2024-01~2026-06 | 01의 3절 | 04 |
 | `station_use_type.parquet` | 달 × 대여소별 이용유형 건수, 통근지수 요소, 왕복·거리·시간 합계 | 2024-01~2026-06 | 01의 3절 | 04 |
 | `stations_union.parquet` | 대여소 통합 목록(이름·자치구·좌표·거치대수, 2024년 6월~2025년 12월 스냅샷 합침) |  | 01의 3절 | 03, 04 |
-| `rent_age_type_monthly.parquet` | 대여이력의 달 × 일구분 × 시간구분 × 이용유형 × 연령대 × 성별 대여 건수 (이용유형은 [판정 기준](#판정-기준)의 출퇴근 노선으로 붙임. 연령 '기타'·성별 결측·이용유형 결측(반납대여소 없음) 포함) | 2024-01~2026-06 | 01의 5절 | 05 |
 
 ```python
 loaders.save_parquet(df, "routes_2024")            # data/processed/routes_2024.parquet
@@ -291,7 +290,6 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 - `loaders.rent_history_to_parquet()`가 대여이력 zip(2026년분은 월별 csv)을 풀지 않고 읽어 `data/interim/rent_history/2024-01.parquet`처럼 달마다 저장합니다. 대여가능 수량도 같은 방식(`availability/`)입니다.
 - 원본에서 다시 만들 수 있는 파일이라 git에 올리지 않습니다. 이미 만든 달은 건너뛰므로 노트북을 다시 실행해도 빠릅니다.
 - `route_stats_2024_2026.parquet`: 01의 3절이 2024년 1월~2026년 6월을 한 번에 `routes.build_route_stats()`로 만든 달 × 구간 × 노선 통계 캐시.
-- `route_stats_<첫 달>_<끝 달>.parquet`: 01의 5절이 해마다(2026년은 상반기) `routes.build_route_stats()`로 만든 달 × 구간 × 노선 통계 캐시(`route_stats_2024-01_2024-12` 등). 한 해에 5분 남짓 걸려 `loaders.cached()`로 저장해 두고, 같은 이름으로 부르면 다시 만들지 않습니다.
 
 ### notebooks/ — 분석 노트북
 
@@ -300,7 +298,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 | 노트북 | 내용 | 담당 |
 |--------|------|------|
 | [`00_src_guide.ipynb`](notebooks/00_src_guide.ipynb) | `src/` 공용 함수 사용법. 실제 데이터로 실행한 예시이고 분석 결과가 아님 | |
-| [`01_preprocessing.ipynb`](notebooks/01_preprocessing.ipynb) | raw → processed. 분석 노트북마다 절을 나눠 필요한 전처리를 추가한다 (지금은 02용, 03·04용, 05용) | 절마다 (02용·05용: 전시원, 03·04용: 김상진) |
+| [`01_preprocessing.ipynb`](notebooks/01_preprocessing.ipynb) | raw → processed. 분석 노트북마다 절을 나눠 필요한 전처리를 추가한다 (지금은 02용, 03·04용. 05는 03·04용 절의 표를 씀) | 절마다 (02용: 전시원, 03·04용: 김상진) |
 | [`02_usage.ipynb`](notebooks/02_usage.ipynb) | ① 이용현황: 연도별·월별 이용건수와 신규가입, 늘고 있나 줄고 있나, 연령대·성별 기초 | 전시원 |
 | [`03_routes.ipynb`](notebooks/03_routes.ipynb) | ② 출퇴근 노선 판별, 이용 유형 나누기 | 김상진 |
 | [`04_compare.ipynb`](notebooks/04_compare.ipynb) | ③ 출퇴근 vs 여가·생활 비교, 대여소 군집, 현재 이용 결과 | 김상진 |
@@ -334,12 +332,12 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 
 | 모듈 | 하는 일 | 주요 함수 |
 |------|---------|-----------|
-| `config` | 폴더 경로, [판정 기준](#판정-기준)의 정한 값, 그래프에 적을 기준 문구와 출처 문구 | `DATA_RAW`, `COMMUTE_AM_HOURS`, `COMMUTE_PM_HOURS`, `COMMUTE_ABSENT_DAYS`, `COMMUTE_MIN_DAYS`, `ROUTE_YEARS`, `USE_TYPES`, `RENT_AGE_RANGE`, `STATION_LOW_USE_RENTALS`, `TREND_PERIOD`, `TYPE_TREND_PERIOD`, `NEAR_STATION_M`, `SOURCES`, `criteria_note()` |
+| `config` | 폴더 경로, [판정 기준](#판정-기준)의 정한 값, 그래프에 적을 기준 문구와 출처 문구 | `DATA_RAW`, `COMMUTE_AM_HOURS`, `COMMUTE_PM_HOURS`, `COMMUTE_ABSENT_DAYS`, `COMMUTE_MIN_DAYS`, `USE_TYPES`, `RENT_AGE_RANGE`, `STATION_LOW_USE_RENTALS`, `TREND_PERIOD`, `TYPE_TREND_PERIOD`, `NEAR_STATION_M`, `SOURCES`, `criteria_note()` |
 | `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `load_weather_monthly()`, `load_weather_daily()`, `age_band(생년, 연도)`, `drop_other_age(df)` |
 | | 대여이력·대여가능 수량 zip(대여이력 2026년분은 월별 csv) → 월별 parquet | `available_months("rent_history", 2026)`, `rent_history_to_parquet(2024)`, `load_rent_history(months=...)`, `availability_to_parquet()`, `load_availability()` |
 | | 저장·캐시 | `save_parquet()`, `read_parquet()`, `cached(name, 함수)` |
 | `calendar_kr` | 공휴일(2022~2026), 평일/주말·공휴일 구분, 출근/퇴근 구간 | `add_time_columns(df, "대여일시")`, `day_kind()`, `time_band()`, `count_days()`, `calendar_table()` |
-| `routes` | ② 출퇴근 노선 판별: 달 × 출근·퇴근 구간 × 노선별 평일 출현일수, 월별 판정, 해마다 판정해 겹치는 노선, 이용 유형(출퇴근, 여가·생활), 저이용 대여소 | `build_route_stats(months)`, `flag_repeated_routes(stats)`, `yearly_commute_routes()`, `confirmed_routes()`, `restrict_to_confirmed()`, `mark_reverse_pairs()`, `use_type()`, `use_type_counts()`, `station_rentals()` |
+| `routes` | ② 출퇴근 노선 판별: 달 × 출근·퇴근 구간 × 노선별 평일 출현일수, 월별 판정(= 그 달 출퇴근 노선), 이용 유형(출퇴근, 여가·생활), 저이용 대여소 | `build_route_stats(months)`, `flag_repeated_routes(stats)`, `mark_reverse_pairs()`, `use_type()`, `use_type_counts()`, `station_rentals()` |
 | `metrics` | ② 교차 확인: 주말 기준선 통근 비중 | `hourly_daily_mean()`, `commute_share()`, `station_commute_index()` |
 | `geo` | 거리, 가장 가까운 지하철역, 역 인근 구분 | `add_station_proximity(대여소, 역)`, `haversine_m()` |
 | `viz` | 그래프·표 출처 표기, 숫자 축, 그림 저장 | `add_source(fig, "rent_history")`, `table_with_source()`, `comma_axis()`, `percent_axis()`, `save_fig()` |
@@ -385,17 +383,10 @@ loaders.rent_history_to_parquet(2024)                       # 1년 전체 (이�
 rent = loaders.load_rent_history(months=["2024-05"])        # 필요한 달·컬럼만 읽기
 rent = calendar_kr.add_time_columns(rent, "대여일시")        # 날짜·요일·시간대·일구분·시간구분
 
-# ② 해마다 월별 판정 → 2024·2025년 모두 출퇴근 노선인 (구간, 노선)
+# ② 달마다 따로 판정: 그 달 월별 판정을 넘은 (구간, 노선)이 그 달의 출퇴근 노선 (2026년 상반기도 같다)
 #    build_route_stats는 한 달씩 읽는다 (2024년 12월 한 달이 약 40만 줄)
-yearly = []
-for year in config.ROUTE_YEARS:
-    stats = routes.build_route_stats(loaders.available_months("rent_history", year))
-    yearly.append(routes.yearly_commute_routes(stats, routes.flag_repeated_routes(stats)))
-confirmed = routes.confirmed_routes(pd.concat(yearly))
-
-# 어느 기간이든: 그 달 월별 판정을 넘고 confirmed에 있는 노선만 출퇴근 노선 (2026년 상반기도 같다)
 stats = routes.build_route_stats([f"2024-{m:02d}" for m in range(1, 13)])
-flag = routes.restrict_to_confirmed(stats, routes.flag_repeated_routes(stats), confirmed)
+flag = routes.flag_repeated_routes(stats)
 stats["역방향반복"] = routes.mark_reverse_pairs(stats, flag)
 routes.use_type_counts(stats, flag)              # 달마다 출퇴근·여가·생활 건수와 출퇴근 노선 수
 
