@@ -199,7 +199,7 @@ numpy·scipy의 BLAS는 `environment.yml`의 `libblas` 줄로 OpenBLAS에 고정
 2. **Setup script**에 아래 한 줄을 넣습니다. 패키지 설치와 데이터 받기를 한 번 하고, 5분 안에 끝나면 결과가 약 7일 캐시되어 다음 세션은 바로 시작합니다.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bigdata-final-team/bigdata-final/main/scripts/cloud_setup.sh | bash
+curl --proto "=https" --tlsv1.2 -fsSL https://raw.githubusercontent.com/bigdata-final-team/bigdata-final/main/scripts/cloud_setup.sh | bash
 ```
 
 세션이 시작될 때마다 [`.claude/settings.json`](.claude/settings.json)의 SessionStart 훅이 [`scripts/cloud_setup.sh --session`](scripts/cloud_setup.sh)을 실행합니다. Release에서 바뀐 묶음만 받고 `data/interim`, `data/raw/<폴더>`를 받아 둔 곳(`/opt/bigdata-final-data`)에 심볼릭 링크로 겁니다. Setup script를 넣지 않았어도 이 훅이 설치와 받기를 하지만, 세션마다 몇 분씩 걸립니다. 로컬에서는 훅이 아무것도 하지 않습니다.

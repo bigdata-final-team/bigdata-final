@@ -40,6 +40,7 @@ OUT = DATA / "_release"  # pack 결과 (git 제외)
 REPO = "bigdata-final-team/bigdata-final"
 TAG = "data"
 MAX_ASSET = 2 * 1024**3 - 64 * 1024**2  # Release 첨부 한도 2GiB에서 여유를 둔다
+FETCHED = "fetched.json"  # fetch가 <dest>/.release/에 남기는 받은 기록
 
 # raw에서 올리는 폴더. csv는 gzip으로 3~5배 줄어서 압축한다
 RAW_FOLDERS = ("usage_monthly", "stations", "new_members", "subway_ridership")
@@ -155,29 +156,67 @@ def _release_assets() -> list[dict]:
         return json.load(r)["assets"]
 
 
+def _download_asset(asset_id: int, out: Path) -> None:
+    """Release 첨부 하나를 out에 받는다.
+
+    주소는 저장소 이름과 첨부 id(정수)로만 만든다. API 응답에 든 URL·이름으로 요청하거나
+    경로를 만들지 않는다(SonarCloud: SSRF·경로 조작). gh가 있으면 gh 인증으로 받고, 없거나 실패하면
+    인증 없이 받는다.
+    """
+    path = f"repos/{REPO}/releases/assets/{asset_id}"
+    if shutil.which("gh"):
+        with open(out, "wb") as f:
+            res = subprocess.run(
+                ["gh", "api", "-H", "Accept: application/octet-stream", path],
+                stdout=f,
+                check=False,
+            )
+        if res.returncode == 0:
+            return
+    req = urllib.request.Request(
+        f"https://api.github.com/{path}",
+        headers={"Accept": "application/octet-stream"},
+    )
+    with urllib.request.urlopen(req, timeout=600) as r, open(out, "wb") as f:
+        shutil.copyfileobj(r, f, length=8 * 1024**2)
+
+
+def _load_fetched(stamps: Path) -> dict[str, dict]:
+    """받은 기록(.release/fetched.json): 첨부 이름 → 받은 것의 id·updated_at·size.
+
+    예전 형식(첨부마다 .release/<이름>.json)이 있으면 옮겨 담고 지운다. 다시 받지 않게 하려고.
+    """
+    state_file = stamps / FETCHED
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    for old in sorted(stamps.glob("*.json")):
+        if old.name != FETCHED:
+            name = old.name.removesuffix(".json")
+            state.setdefault(name, json.loads(old.read_text()))
+            old.unlink()
+    return state
+
+
 def cmd_fetch(args: argparse.Namespace) -> None:
     dest = Path(args.dest).resolve()
     stamps = dest / ".release"
     stamps.mkdir(parents=True, exist_ok=True)
+    fetched = _load_fetched(stamps)
     for a in _release_assets():
-        name = a["name"]
+        name = str(a["name"])
         if not name.endswith((".tar", ".tar.gz")):
             continue
-        stamp = stamps / f"{name}.json"
-        mark = {"id": a["id"], "updated_at": a["updated_at"], "size": a["size"]}
-        if stamp.exists() and json.loads(stamp.read_text()) == mark:
+        mark = {"id": int(a["id"]), "updated_at": a["updated_at"], "size": a["size"]}
+        if fetched.get(name) == mark:
             continue  # 이미 받은 것과 같다
         print(f"받는 중 {name} ({a['size'] / 1e6:.0f}MB)", flush=True)
         with tempfile.TemporaryDirectory(dir=dest) as tmp:
-            local = Path(tmp) / name
-            with (
-                urllib.request.urlopen(a["browser_download_url"], timeout=600) as r,
-                open(local, "wb") as f,
-            ):
-                shutil.copyfileobj(r, f, length=8 * 1024**2)
+            # 파일 이름은 고정한다. tarfile이 gzip 여부를 알아서 본다
+            local = Path(tmp) / "asset"
+            _download_asset(mark["id"], local)
             with tarfile.open(local) as tar:
                 tar.extractall(dest, filter="data")  # 상대 경로·일반 파일만 푼다
-        stamp.write_text(json.dumps(mark))
+        fetched[name] = mark
+        (stamps / FETCHED).write_text(json.dumps(fetched, ensure_ascii=False, indent=1))
     print(f"데이터 준비됨 → {dest}")
 
 
