@@ -80,12 +80,15 @@
    - 연령대 × 이용 유형(출퇴근, 여가·생활) 교차, 연령 구성의 연도별 변화
    - 데이터: 연령대 × 이용 유형은 01의 3절이 대여이력으로 만든 `use_type_age_monthly`(2024년 1월~2026년 6월. 노선 판정이 대여이력에만 있어서), 2022년부터의 연령 구성은 `usage_monthly_agg`, 신규가입자는 `new_members_monthly`
    - 신규가입자의 연령대 구성과 연도별 변화를 이용 쪽 연령 구성 변화와 나란히 본다. 이용 구성의 변화가 새로 가입한 연령대에서 오는지 확인하는 보조 자료다. 신규가입자에는 이용 유형이 없어 연령대로만 나눈다. 기간은 2022년 1월~2026년 6월 (`loaders.load_new_members(*config.TREND_PERIOD)`)
+   - 출퇴근 건수는 판정 기준(그 달 평일 수 − 2일) 때문에 비 오는 날이 많은 기간에 덜 잡힌다. 그래서 출퇴근은 기간끼리의 건수 증감보다 같은 기간 안의 연령대끼리(유형 안의 연령 구성)로 견준다. 노선 판정 없이 시간대로만 나눈 연령 구성으로 검산한다
+   - 지금 있는 것: 1~6절. 02 7절에서 넘긴 질문 4개의 답과 06으로 넘길 것은 6절에 있다
 5. **이용 방향 예측** · `06_forecast.ipynb`
    - 이용 유형별·연령대별 시계열을 만들고 Prophet으로 추세와 계절성을 분해한다
    - 기간: 전체·연령대별 이용량은 2022년 1월부터, 출퇴근·여가·생활 유형별 이용량은 대여소 정보가 있는 2024년 1월부터
    - 기온·강수량(ASOS)은 보조 변수로 넣어 날씨 효과를 뺀 추세를 본다
    - 2025년까지로 학습하고 2026년 1~6월 실제값으로 정확도(MAPE 등)를 검증한 뒤, 이후 기간의 증가·감소 방향을 제시한다
    - 지금 있는 것: 1절 전체 이용건수의 월별 감소폭 예측(전년 같은 달 대비, 2026년 상반기 검증 포함). ①의 판단(줄고 있다)을 이어받는다
+   - 다음에 더할 것 (2026-12-01 탐색, 근거는 노트북 맨 아래 「다음에 더할 절」): 1절에 강수일수 보조 변수와 기준선("전년 같은 달 그대로") 비교, 2절 연령대 구성 비중 예측, 3절 신규가입 예측. 보조 변수는 강수일수만 정확도를 올렸고 평균기온·평일수는 오히려 낮췄다. 출퇴근·여가·생활 월별 예측은 30달뿐이라 정확도가 기준선보다 낮아 미룬다
 
 **제외·축소한 것**
 
@@ -134,7 +137,7 @@
 - 같은 이유로 공개 데이터에는 고유 이용자 수가 없습니다. 이용자의 변화는 이용건수(한 사람이 여러 번 타면 여러 건)와 신규 가입건수로 봅니다.
 - 성별이 빈 이용이 많습니다. 월별 이용정보에서 이용건수의 34.6%(2022년)에서 25.3%(2025년)로 줄었고, 연령대마다 다릅니다(2025년 20대 30.4%, ~10대 1.1%). 대여이력도 비슷합니다(2025년 6월 약 26%). 결측을 뺀 성비의 변화에는 결측이 줄어든 영향이 섞일 수 있어, 성별이 거의 빠짐없는 신규가입자의 성비와 함께 봅니다.
 - 출퇴근과 여가·생활 구분은 노선·요일·시간대로 추정한 값입니다. 결과마다 판정 기준을 함께 적습니다 (`config.criteria_note()`).
-- 출퇴근 노선은 2024년과 2025년에 모두 반복된 노선만 씁니다. 그래서 그 사이 새로 생기거나 없어진 출퇴근 노선의 이용은 여가·생활에 들어갑니다. 출퇴근 이용의 증감은 "두 해 동안 이어진 출퇴근 노선" 기준으로 해석합니다.
+- 출퇴근 노선은 달마다 따로 판정합니다(그 달 반복된 노선). 그래서 이용이 줄면 반복 기준을 넘는 노선도 줄어, 출퇴근 이용이 여가·생활보다 더 크게 준 것처럼 보일 수 있습니다. 출퇴근 이용의 증감은 판정 기준(빠져도 되는 날 수)을 바꿔 본 민감도와 함께 해석합니다.
 - 예측은 과거 추세를 늘린 것이라 요금 개편이나 대여소 증설 같은 정책 변화는 반영하지 못합니다.
 - 날씨는 기상청 ASOS 서울(108) 관측소 한 곳의 값으로 서울 전체를 대신합니다.
 - 대여소 정보는 6월·12월 기준 스냅샷이라, 기간 중 생기거나 없어진 대여소는 시점이 어긋날 수 있습니다.
@@ -224,7 +227,7 @@ bigdata-final/
 │  └─ processed/   전처리·집계를 마친 데이터 (git 포함)
 ├─ notebooks/      분석 단계별 Jupyter 노트북
 ├─ src/            여러 노트북에서 같이 쓰는 함수와 설정값 (.py)
-├─ figures/        발표용 그림 (viz.save_fig가 처음 저장할 때 만든다)
+├─ figures/        분석 그림. 노트북마다 figures/<노트북 파일 이름>/ 폴더 (viz.save_fig가 만든다)
 ├─ scripts/        데이터 Release 묶기·받기(data_release.py), 클라우드 세션 준비(cloud_setup.sh)
 ├─ check_env.py      환경 설치 확인 스크립트
 ├─ environment.yml   conda env 정의 (로컬 설치용)
@@ -265,11 +268,11 @@ data/raw/
 
 | 파일 | 한 줄 | 기간 | 만드는 절 | 쓰는 노트북 |
 |------|-------|------|-----------|-------------|
-| `usage_monthly_agg.parquet` | 달 × 이용권_대분류 × 성별 × 연령대의 이용건수 (대여소는 합침, 성별 결측·연령 '기타' 포함) | 2022-01~2026-06 | 01의 2절 | 02, 06 |
+| `usage_monthly_agg.parquet` | 달 × 이용권_대분류 × 성별 × 연령대의 이용건수 (대여소는 합침, 성별 결측·연령 '기타' 포함) | 2022-01~2026-06 | 01의 2절 | 02, 05, 06 |
 | `usage_monthly_stations.parquet` | 달마다 대여가 있었던 대여소 수 (센터·정비 코드 제외) | 2022-01~2026-06 | 01의 2절 | 02 |
-| `new_members_monthly.parquet` | 가입월 × 성별 × 연령대의 신규 가입건수 | 2022-01~2026-06 | 01의 2절 | 02 |
-| `weather_monthly.parquet` | 달마다 서울(108) 날씨(기온 월 평균, 강수량·신적설 월 합, 강수일수·적설일수)와 평일수·휴일수, 각 값의 전년 같은 달과의 차이(`<값>_전년동월차`, 2023년부터). 신규가입 전년 동월 대비에서 튀는 달과 나란히 보는 참고 자료 | 2022-01~2026-06 | 01의 2절 | 02 |
-| `use_type_monthly.parquet` | 달마다 출퇴근·여가·생활 건수, 출퇴근 노선 수, 출근·퇴근 일평균 (월별 독립 판정) | 2024-01~2026-06 | 01의 3절 | 03 |
+| `new_members_monthly.parquet` | 가입월 × 성별 × 연령대의 신규 가입건수 | 2022-01~2026-06 | 01의 2절 | 02, 05 |
+| `weather_monthly.parquet` | 달마다 서울(108) 날씨(기온 월 평균, 강수량·신적설 월 합, 강수일수·적설일수)와 평일수·휴일수, 각 값의 전년 같은 달과의 차이(`<값>_전년동월차`, 2023년부터). 신규가입 전년 동월 대비에서 튀는 달과 나란히 보는 참고 자료 | 2022-01~2026-06 | 01의 2절 | 02, 05 |
+| `use_type_monthly.parquet` | 달마다 출퇴근·여가·생활 건수, 출퇴근 노선 수, 출근·퇴근 일평균 (월별 독립 판정) | 2024-01~2026-06 | 01의 3절 | 03, 05 |
 | `commute_routes_monthly.parquet` | 달 × 구간 × 출퇴근 노선(월별 판정을 넘은 행만)과 양방향 여부·평일 일평균 | 2024-01~2026-06 | 01의 3절 | 03, 04 |
 | `route_sensitivity_monthly.parquet` | 허용 결근일(0~4일)마다 달별 출퇴근 노선 수·비중 (민감도) | 2024-01~2026-06 | 01의 3절 | 03 |
 | `use_type_age_monthly.parquet` | 달 × 이용유형 × 시간구분 × 연령대 × 성별 이용건수 (연령 '기타'·성별 결측 포함) | 2024-01~2026-06 | 01의 3절 | 03, 05 |
@@ -293,7 +296,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 
 ### notebooks/ — 분석 노트북
 
-`00`은 `src/` 사용법, `01`은 전처리이고, `02`~`06`이 [분석 흐름](#분석-흐름) ①~⑤입니다. 지금은 `00`~`04`와 `06`(1절만)이 있고 `05`는 만들 노트북입니다. 만들면 이 표에 링크와 담당을 적습니다. [협업 규칙](CONTRIBUTING.md#노트북-규칙)대로 한 노트북은 한 사람이 맡습니다. `01`만 예외로, 노트북마다 절을 나눠 여러 사람이 씁니다.
+`00`은 `src/` 사용법, `01`은 전처리이고, `02`~`06`이 [분석 흐름](#분석-흐름) ①~⑤입니다. 지금은 `00`~`06`이 모두 있고, `06`은 1절만 있습니다. 노트북을 새로 만들면 이 표에 링크와 담당을 적습니다. [협업 규칙](CONTRIBUTING.md#노트북-규칙)대로 한 노트북은 한 사람이 맡습니다. `01`만 예외로, 노트북마다 절을 나눠 여러 사람이 씁니다.
 
 | 노트북 | 내용 | 담당 |
 |--------|------|------|
@@ -302,10 +305,11 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 | [`02_usage.ipynb`](notebooks/02_usage.ipynb) | ① 이용현황: 연도별·월별 이용건수와 신규가입, 늘고 있나 줄고 있나, 연령대·성별 기초 | 전시원 |
 | [`03_routes.ipynb`](notebooks/03_routes.ipynb) | ② 출퇴근 노선 판별, 이용 유형 나누기 | 김상진 |
 | [`04_compare.ipynb`](notebooks/04_compare.ipynb) | ③ 출퇴근 vs 여가·생활 비교, 대여소 군집, 현재 이용 결과 | 김상진 |
-| `05_age.ipynb` | ④ 연령대별 이용 유형, 신규가입자 연령 구성 | |
-| [`06_forecast.ipynb`](notebooks/06_forecast.ipynb) | ⑤ 이용 방향 예측과 2026년 상반기 검증. 지금은 전체 이용건수의 월별 감소폭 예측(1절)만 있음 | |
+| [`05_age.ipynb`](notebooks/05_age.ipynb) | ④ 연령대별 이용 유형(출퇴근 비중, 유형 안 연령 구성의 변화), 성별, 신규가입과 이용의 연령 구성. 02에서 넘긴 질문 4개의 답은 6절 | 전시원 |
+| [`06_forecast.ipynb`](notebooks/06_forecast.ipynb) | ⑤ 이용 방향 예측과 2026년 상반기 검증. 지금은 전체 이용건수의 월별 감소폭 예측(1절)만 있고, 다음에 더할 절은 노트북 끝에 적어 둠 | |
 
-- 노트북을 열 때 커널로 **bigdata-final** 환경을 고릅니다 (VS Code 오른쪽 위 커널 선택, 또는 `jupyter lab`).
+- 노트북을 열 때 커널로 **bigdata-final** 커널을 고릅니다. VS Code: 오른쪽 위 커널 선택 → Select Another Kernel → **Jupyter Kernel** → `bigdata-final`. JupyterLab: 저장소 루트에서 `conda run -n bigdata-final jupyter lab`.
+  - Python Environments 쪽에서 고르면 노트북 메타데이터의 커널 이름이 `python3`(표시 이름은 고른 env 이름)로 바뀌어, 다른 PC에서는 엉뚱한 env로 열립니다. 커밋할 때 노트북 맨 아래 `"kernelspec"`의 `"name"`이 `"bigdata-final"`인지 확인합니다.
 - 노트북 안에서 경로는 `notebooks/` 기준이므로 데이터는 `../data/...`로 접근합니다.
 - 같은 코드를 두 번 이상 복사하게 되면 `src/`로 옮길 때입니다.
 
@@ -323,10 +327,12 @@ sys.path.append("..")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from src import calendar_kr, config, geo, loaders, metrics, routes, viz
+from src import calendar_kr, config, geo, loaders, metrics, periods, routes, viz
 
-viz.setup_plot()       # 한글 폰트, 마이너스 기호, seaborn 스타일
+viz.setup_plot(notebook="02_usage")   # 한글 폰트, 마이너스 기호, seaborn 스타일, 그림 폴더 figures/02_usage/
 ```
+
+`notebook`에는 그 노트북의 파일 이름(`.ipynb` 뺀 것)을 적습니다. 그림을 저장하지 않는 노트북(`01_preprocessing`)은 `viz`를 안 써도 됩니다.
 
 import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 다르면 CI `lint`가 실패하니 `ruff check --fix`로 고칩니다. 노트북도 미사용 import(F401) 검사 대상이라, 위 `from src import ...`에서 그 노트북이 쓰지 않는 모듈은 뺍니다.
 
@@ -337,10 +343,11 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 | | 대여이력·대여가능 수량 zip(대여이력 2026년분은 월별 csv) → 월별 parquet | `available_months("rent_history", 2026)`, `rent_history_to_parquet(2024)`, `load_rent_history(months=...)`, `availability_to_parquet()`, `load_availability()` |
 | | 저장·캐시 | `save_parquet()`, `read_parquet()`, `cached(name, 함수)` |
 | `calendar_kr` | 공휴일(2022~2026), 평일/주말·공휴일 구분, 출근/퇴근 구간 | `add_time_columns(df, "대여일시")`, `day_kind()`, `time_band()`, `count_days()`, `calendar_table()` |
+| `periods` | 기간 나누기(12달이 다 있는 해와 마지막 두 해의 상반기)와 두 기간 증감 비교. 02·05가 같이 쓴다 | `with_periods(df, "대여월")`, `last_years()`, `change_table()`, `change_format()`, `other_effect()` |
 | `routes` | ② 출퇴근 노선 판별: 달 × 출근·퇴근 구간 × 노선별 평일 출현일수, 월별 판정(= 그 달 출퇴근 노선), 이용 유형(출퇴근, 여가·생활), 저이용 대여소 | `build_route_stats(months)`, `flag_repeated_routes(stats)`, `mark_reverse_pairs()`, `use_type()`, `use_type_counts()`, `station_rentals()` |
 | `metrics` | ② 교차 확인: 주말 기준선 통근 비중 | `hourly_daily_mean()`, `commute_share()`, `station_commute_index()` |
 | `geo` | 거리, 가장 가까운 지하철역, 역 인근 구분 | `add_station_proximity(대여소, 역)`, `haversine_m()` |
-| `viz` | 그래프·표 출처 표기, 숫자 축, 그림 저장 | `add_source(fig, "rent_history")`, `table_with_source()`, `comma_axis()`, `percent_axis()`, `save_fig()` |
+| `viz` | 그래프·표 출처 표기, 숫자 축, 그림 저장(`figures/<노트북 파일 이름>/`) | `setup_plot(notebook="02_usage")`, `add_source(fig, "rent_history")`, `table_with_source()`, `comma_axis()`, `percent_axis()`, `save_fig(fig, name)` |
 
 함수마다 무엇을 받고 무엇을 돌려주는지는 [`notebooks/00_src_guide.ipynb`](notebooks/00_src_guide.ipynb)에서 실제 데이터로 실행한 예시로 볼 수 있습니다.
 
@@ -352,22 +359,40 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 - 확장자만 .csv인 엑셀 파일, 머리글 없는 파일, UTF-8과 cp949가 섞인 것도 알아서 읽는다.
 - 원본에 있는 이상값(생년 0·2099, 센터·정비 대여소 코드 등)은 지우지 않는다. 각 함수 설명에 적어 두었으니 분석에서 기준을 정해 거른다.
 
+### figures/ — 분석 그림
+
+노트북이 만든 그래프 등의 그림은 `figures/<노트북 파일 이름>/`에 저장합니다. 폴더 이름은 노트북 파일 이름에서 `.ipynb`만 뺀 것입니다.
+
+```
+figures/
+├─ 02_usage/       02_usage.ipynb의 그림 (02_연도별_이용건수.png …)
+├─ 03_routes/
+├─ 04_compare/
+└─ 06_forecast/
+```
+
+- 첫 셀에서 `viz.setup_plot(notebook="02_usage")`로 노트북 이름을 정하고, 그림은 `viz.save_fig(fig, "02_연도별_이용건수")`로 저장합니다. → `figures/02_usage/02_연도별_이용건수.png`. 폴더가 없으면 만듭니다.
+- `notebook`을 정하지 않고 `save_fig`를 부르면 오류가 납니다. `notebooks/`에 없는 이름을 적어도 오류가 납니다. `fig.savefig()`·`plt.savefig()`로 직접 저장하지 않습니다.
+- 노트북 이름을 바꾸면 `notebook` 값을 고치고 `figures/`의 폴더도 같은 이름으로 옮깁니다(`git mv`). 복사본(`03_routes_kim.ipynb`)은 `notebook="03_routes_kim"`으로 바꿔 원래 노트북 폴더와 섞이지 않게 합니다.
+- png는 Git LFS로 올라갑니다.
+
 ## 분석 규칙
 
 - 노트북은 처음부터 순서대로 실행하면 같은 결과가 나와야 합니다. PR 전에 **Restart & Run All** 실행으로 확인하고, 파일 경로는 상대경로로 씁니다.
 - 수치는 추측하지 않고 코드로 계산한 값만 씁니다. 발표 자료의 숫자도 노트북 출력에서 가져옵니다.
 - 모든 그래프와 표에 데이터 출처를 적습니다.
+- 그림은 `viz.save_fig()`로 `figures/<노트북 파일 이름>/`에 저장합니다 ([figures/](#figures--분석-그림)).
 - 서울시 보도자료는 공공누리 4유형(변경금지)입니다. 출처를 밝히고 내용을 바꾸지 않고 인용만 합니다.
 
 ### 한글 폰트와 출처 표기
 
-`viz.setup_plot()`이 Windows(맑은 고딕)·macOS·Linux에서 한글 폰트를 찾아 설정합니다. 출처는 `config.SOURCES`의 키로 적습니다. 판정 기준은 `config.criteria_note()`로 함께 적습니다. 그 결과에 쓴 기준만 고릅니다: `"hours"`(출퇴근 시간대), `"routes"`(출퇴근 노선), `"stations"`(저이용 대여소 제외), `"proximity"`(역 거리). 생략하면 `"hours"`, `"routes"`입니다.
+`viz.setup_plot()`이 Windows(맑은 고딕)·macOS·Linux에서 한글 폰트를 찾아 설정합니다. 맑은 고딕에 없는 `−`(U+2212) 같은 글자는 DejaVu Sans로 채워 네모로 깨지지 않게 합니다. 출처는 `config.SOURCES`의 키로 적습니다. 판정 기준은 `config.criteria_note()`로 함께 적습니다. 그 결과에 쓴 기준만 고릅니다: `"hours"`(출퇴근 시간대), `"routes"`(출퇴근 노선), `"stations"`(저이용 대여소 제외), `"proximity"`(역 거리). 생략하면 `"hours"`, `"routes"`입니다.
 
 ```python
 fig, ax = plt.subplots()
 # ... 그래프 그리기 ...
 viz.add_source(fig, "rent_history", "stations", note=config.criteria_note())  # 출처 + 판정 기준
-viz.save_fig(fig, "03_출퇴근노선_시간대")     # figures/03_출퇴근노선_시간대.png
+viz.save_fig(fig, "03_출퇴근노선_시간대")     # figures/03_routes/03_출퇴근노선_시간대.png (첫 셀 notebook="03_routes")
 
 viz.table_with_source(df, "usage_monthly", precision=1)   # 표 아래에 출처를 단다
 ```
