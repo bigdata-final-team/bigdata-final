@@ -104,7 +104,7 @@ SOURCES: dict[str, str] = {
     "stations": "서울 열린데이터광장 「서울시 공공자전거 따릉이 대여소 정보」(OA-13252)",
     "subway_ridership": "서울 열린데이터광장 「서울교통공사 역별 일별 시간대별 승하차인원」(OA-12921)",
     "subway_stations": "서울 열린데이터광장 「서울시 역사마스터 정보」(OA-21232)",
-    "asos": "기상청 기상자료개방포털 「종관기상관측(ASOS)」 서울 지점",
+    "asos": "기상청 날씨누리 「과거관측(요소별)」 서울(108) 지점",
     "holidays": "우주항공청 월력요항(관보), 관공서의 공휴일에 관한 규정",
     "osm": "© OpenStreetMap contributors",
 }

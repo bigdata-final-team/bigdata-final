@@ -90,7 +90,7 @@
 - 자치구별 공간 확산: 제외
 - 지하철 연계: ③의 선택 항목 (출퇴근 노선 해석 보조)
 - 공급 신뢰성(대여가능 수량): 여유가 있을 때만
-- 날씨: ⑤ 예측의 보조 변수
+- 날씨: ⑤ 예측의 보조 변수. ①에서는 튀는 달을 설명하는 참고 자료로 월 평균만 쓴다
 - 기계학습 모델(XGBoost·LightGBM 등) 예측: 시간이 되면 추가. ⑤는 Prophet으로 한다
 - 시간대별 이용정보(OA-15245): 쓰지 않음. 반납 대여소가 없어 노선 판정(②)을 할 수 없다. 시간대별 이용은 받아 둔 대여이력으로 구한다
 
@@ -237,13 +237,14 @@ data/raw/
 ├─ rent_history/       대여이력              OA-15182
 ├─ stations/           대여소 정보           OA-13252
 ├─ new_members/        신규가입자(일별)      OA-15243
-├─ weather/            기상청 ASOS
+├─ weather/            날씨 (기상청 날씨누리 과거관측, 서울 108)
 ├─ subway_stations/    서울시 역사마스터 (선택, 결과값만 저장소에 올림)
 ├─ subway_ridership/   서울교통공사 승하차인원 OA-12921 (선택)
 └─ availability/       대여가능 수량         OA-22382 (선택)
 ```
 
-- `src/loaders.py`가 이 폴더 이름으로 파일을 찾습니다. `weather`는 아직 받지 않아 읽는 함수도 없습니다. 받을 때 폴더를 이 이름으로 만들고, 실제 파일의 컬럼을 확인한 뒤 `loaders`에 읽는 함수를 추가합니다.
+- `src/loaders.py`가 이 폴더 이름으로 파일을 찾습니다.
+- `weather/`에는 기상청 날씨누리 「과거관측 > 요소별」 페이지(`https://www.weather.go.kr/w/weather/land/past-obs/obs-by-element.do?stn=108&yy=<연도>&obs=<요소코드>`)를 받은 그대로 html로 둡니다. 파일 이름은 `날씨누리_서울108_<연도>_<요소>.html`이고, 요소와 코드는 평균기온 07, 최고기온 08, 최저기온 10, 강수량 21, 신적설 28입니다. `loaders.load_weather_monthly()`가 읽어 월 평균 기온·월 강수량 등으로 묶습니다.
 - 시간대별 이용정보(OA-15245)는 쓰지 않아 받지 않습니다([제외·축소한 것](#분석-흐름)). 시간대별 이용은 대여이력(`load_rent_history()`)으로 구합니다. `load_usage_hourly()` 같은 함수는 없습니다.
 - 원본은 절대 덮어쓰지 않습니다. 정리한 결과는 항상 `data/processed/`에 새 파일로 저장합니다. 그래야 실수해도 원본에서 다시 시작할 수 있습니다.
 - 용량이 커서 git에 올리지 않습니다. 대신 아래 데이터 출처의 **받은 파일 기록** 표에 받은 범위와 날짜를 적어 두면 다른 컴퓨터에서도 같은 데이터를 다시 받을 수 있습니다. 클라우드 세션과 새 PC용으로 일부는 GitHub Release에 묶어 둡니다([클라우드에서 작업하기](#클라우드에서-작업하기-claude-code-클라우드-세션)).
@@ -317,7 +318,7 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 | 모듈 | 하는 일 | 주요 함수 |
 |------|---------|-----------|
 | `config` | 폴더 경로, [판정 기준](#판정-기준)의 정한 값, 그래프에 적을 기준 문구와 출처 문구 | `DATA_RAW`, `COMMUTE_AM_HOURS`, `COMMUTE_PM_HOURS`, `COMMUTE_ABSENT_DAYS`, `COMMUTE_MIN_DAYS`, `ROUTE_YEARS`, `USE_TYPES`, `RENT_AGE_RANGE`, `STATION_LOW_USE_RENTALS`, `TREND_PERIOD`, `TYPE_TREND_PERIOD`, `NEAR_STATION_M`, `SOURCES`, `criteria_note()` |
-| `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `age_band(생년, 연도)`, `drop_other_age(df)` |
+| `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `load_weather_monthly()`, `load_weather_daily()`, `age_band(생년, 연도)`, `drop_other_age(df)` |
 | | 대여이력·대여가능 수량 zip(대여이력 2026년분은 월별 csv) → 월별 parquet | `available_months("rent_history", 2026)`, `rent_history_to_parquet(2024)`, `load_rent_history(months=...)`, `availability_to_parquet()`, `load_availability()` |
 | | 저장·캐시 | `save_parquet()`, `read_parquet()`, `cached(name, 함수)` |
 | `calendar_kr` | 공휴일(2022~2026), 평일/주말·공휴일 구분, 출근/퇴근 구간 | `add_time_columns(df, "대여일시")`, `day_kind()`, `time_band()`, `count_days()`, `calendar_table()` |
@@ -431,7 +432,7 @@ by_age = loaders.drop_other_age(rent)
 | 데이터 | 제공 | 주요 항목 | 단계 | 이용허락 | 저장소 |
 |--------|------|-----------|:----:|----------|--------|
 | [공공자전거 따릉이 신규가입자 정보(일별)](https://data.seoul.go.kr/dataList/OA-15243/S/1/datasetView.do) `OA-15243` | 서울특별시 | 일별 신규가입자 (사용자구분·성별·연령대) | ① ④ | 공공누리 1유형 (출처표시) | 가공본 가능 |
-| [종관기상관측(ASOS) 시간자료](https://data.kma.go.kr/data/grnd/selectAsosRltmList.do?pgmNo=36) 서울(108) | 기상청 기상자료개방포털 | 기온·강수량 등 | ⑤ | 받기 전 확인 | 확인 후 결정 |
+| [날씨누리 과거관측(요소별)](https://www.weather.go.kr/w/weather/land/past-obs/obs-by-element.do?stn=108) 서울(108) | 기상청 날씨누리 | 일별 평균·최고·최저기온, 강수량, 신적설 (ASOS 관측값) | ① ⑤ | 공공누리 1유형(출처표시). [기상청 저작권정책](https://www.kma.go.kr/kma/guide/copyright.jsp) 기준이고 과거관측 페이지에는 표시가 없음 (2026-12-01 확인) | 가공본 가능 |
 
 **선택 (여유가 있을 때)**
 
@@ -453,4 +454,4 @@ by_age = loaders.drop_other_age(rent)
 | `availability/` | OA-22382 | 2024년 1~4분기, 2025년 1~4분기 zip 8개 | 2026-11-25 | |
 | `subway_ridership/` | OA-12921 | 2024년 1~12월 CSV, 2025년(20251231 기준) CSV | 2026-11-25 | |
 | `subway_stations/` | 역사마스터 | CSV 1개 (저장소에 올리지 않음) | 2026-11-25 | |
-| `weather/` | ASOS | 아직 안 받음 | | |
+| `weather/` | 날씨누리 과거관측(요소별) 서울(108) | 2022~2026년 × 5요소(평균기온·최고기온·최저기온·강수량·신적설) html 25개. 2026년은 11월 30일까지 | 2026-12-01 | |

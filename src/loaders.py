@@ -25,6 +25,7 @@ import warnings
 import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import IO
 
@@ -518,6 +519,145 @@ def load_subway_stations(lines: Iterable[str] | None = None) -> pd.DataFrame:
     if lines is not None:
         df = df[df["호선"].isin(list(lines))]
     return df.reset_index(drop=True)
+
+
+# ---- 기상청 날씨누리 과거관측(요소별) 서울(108) --------------------------------------
+# 날씨누리 > 과거관측 > 요소별 페이지(obs-by-element.do?stn=108&yy=연도&obs=요소코드)를 받은 그대로
+# 저장한 html이다. 파일 하나가 한 해 × 한 요소이고, 표는 행이 1~31일, 열이 1~12월이다.
+# 맨 아래 행은 요약(기온은 평균, 강수량은 합계, 신적설은 최대)이라 읽지 않는다.
+WEATHER_ELEMENTS = {  # 파일 이름의 요소 이름: 날씨누리 요소코드(obs=)
+    "평균기온": "07",
+    "최고기온": "08",
+    "최저기온": "10",
+    "강수량": "21",
+    "신적설": "28",
+}
+_WEATHER_FILE = re.compile(r"날씨누리_서울108_(\d{4})_(.+)\.html")
+
+
+class _LastTableCells(HTMLParser):
+    """html의 마지막 <table>을 행마다 칸 글자 목록으로 모은다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[list[str]] = []
+        self._in_table = False
+        self._cell: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag == "table":
+            self.rows, self._in_table = [], True  # 앞의 표는 버리고 마지막 표만 남긴다
+        elif self._in_table and tag == "tr":
+            self.rows.append([])
+        elif self._in_table and tag in ("td", "th"):
+            self._cell = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("td", "th") and self._cell is not None:
+            # &nbsp;도 공백이라 strip() 뒤 빈칸이 된다
+            self.rows[-1].append("".join(self._cell).strip())
+            self._cell = None
+        elif tag == "table":
+            self._in_table = False
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def _read_weather_page(path: Path, year: int) -> pd.Series:
+    """한 해 × 한 요소 페이지 → 날짜를 인덱스로 한 일별 값(글자 그대로, 빈칸은 "")."""
+    parser = _LastTableCells()
+    parser.feed(path.read_text(encoding="utf-8"))
+    header, *body = [row for row in parser.rows if row]
+    if header[1:] != [f"{m}월" for m in range(1, 13)]:
+        raise ValueError(f"{path.name}: 표 머리글이 예상과 다르다 {header}")
+    values: dict[pd.Timestamp, str] = {}
+    for row in body:
+        day = re.fullmatch(r"(\d+)일", row[0])
+        if day is None:  # 맨 아래 요약 행
+            continue
+        for month, text in enumerate(row[1:13], start=1):
+            try:
+                values[pd.Timestamp(year, month, int(day.group(1)))] = text
+            except ValueError:  # 2월 30일처럼 없는 날
+                continue
+    return pd.Series(values, dtype="string")
+
+
+def load_weather_daily(
+    start: str | None = None, end: str | None = None
+) -> pd.DataFrame:
+    """서울(108) 일별 날씨. 반환 컬럼: 날짜, 평균기온·최고기온·최저기온(℃), 강수량(mm), 신적설(cm).
+
+    data/raw/weather/날씨누리_서울108_<연도>_<요소>.html을 읽는다. 요소마다 같은 연도가 있어야 한다.
+    - 강수량·신적설의 빈칸은 비·눈이 오지 않은 날이라 0으로 둔다. 강수량 0.0은 0.1mm 미만으로 온 날이다.
+    - 아직 관측하지 않은 날(받은 날 이후)은 기온이 비어 있어 뺀다.
+    - 2022-08-08(서울 집중호우 날)은 원본에 최저기온이 없어 결측이다.
+    """
+    folder = config.DATA_RAW / "weather"
+    pages: dict[str, dict[int, pd.Series]] = {name: {} for name in WEATHER_ELEMENTS}
+    for path in sorted(folder.glob("*.html")):
+        m = _WEATHER_FILE.fullmatch(path.name)
+        if m is None or m.group(2) not in pages:
+            raise ValueError(
+                f"{path.name}: 파일 이름은 '날씨누리_서울108_<연도>_<요소>.html', "
+                f"요소는 {list(WEATHER_ELEMENTS)} 중 하나여야 한다"
+            )
+        year = int(m.group(1))
+        pages[m.group(2)][year] = _read_weather_page(path, year)
+    years = {name: sorted(by_year) for name, by_year in pages.items()}
+    if not any(years.values()):
+        raise FileNotFoundError(folder)
+    if len({tuple(y) for y in years.values()}) > 1:
+        raise ValueError(f"{folder}: 요소마다 받은 연도가 다르다 {years}")
+
+    df = pd.DataFrame(
+        {
+            name: _to_number(pd.concat(by_year.values()))
+            for name, by_year in pages.items()
+        }
+    )
+    df[["강수량", "신적설"]] = df[["강수량", "신적설"]].fillna(0.0)
+    df = df[df["평균기온"].notna()].rename_axis("날짜").reset_index()
+    df = df[_period_mask(df["날짜"], start, end)]
+    return df.sort_values("날짜").reset_index(drop=True)
+
+
+def load_weather_monthly(
+    start: str | None = None, end: str | None = None
+) -> pd.DataFrame:
+    """서울(108) 월별 날씨. load_weather_daily()를 달마다 묶는다.
+
+    반환 컬럼: 월(그 달 1일), 평균기온·최고기온·최저기온(일 값의 월 평균, ℃), 강수량(월 합, mm),
+    강수일수(일강수량 0.1mm 이상인 날), 신적설(월 합, cm), 적설일수(신적설이 있는 날), 관측일수.
+    관측일수가 그 달 날수보다 적으면 덜 찬 달이다. 기온 월 평균과 강수량 월 합은
+    날씨누리 페이지의 요약 행(평균·합계)과 같다. 2022-01~2026-11로 확인했고, 반올림 때문에
+    0.1 다른 달이 하나 있다(2025-09 평균기온: 23.45 → 여기 23.4, 페이지 23.5).
+    """
+    daily = load_weather_daily(start, end)
+    monthly = (
+        daily.assign(
+            월=daily["날짜"].dt.to_period("M").dt.to_timestamp(),
+            강수일수=daily["강수량"] >= 0.1,
+            적설일수=daily["신적설"] > 0,
+        )
+        .groupby("월")
+        .agg(
+            평균기온=("평균기온", "mean"),
+            최고기온=("최고기온", "mean"),
+            최저기온=("최저기온", "mean"),
+            강수량=("강수량", "sum"),
+            강수일수=("강수일수", "sum"),
+            신적설=("신적설", "sum"),
+            적설일수=("적설일수", "sum"),
+            관측일수=("날짜", "size"),
+        )
+    )
+    temps = ["평균기온", "최고기온", "최저기온"]
+    monthly[temps] = monthly[temps].round(1)
+    monthly[["강수량", "신적설"]] = monthly[["강수량", "신적설"]].round(1)
+    return monthly.reset_index()
 
 
 # ---- zip 속 월별 csv (대여이력, 대여가능 수량) ---------------------------------------
