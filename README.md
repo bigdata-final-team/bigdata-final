@@ -84,6 +84,7 @@
    - 기간: 전체·연령대별 이용량은 2022년 1월부터, 출퇴근·여가·생활 유형별 이용량은 대여소 정보가 있는 2024년 1월부터
    - 기온·강수량(ASOS)은 보조 변수로 넣어 날씨 효과를 뺀 추세를 본다
    - 2025년까지로 학습하고 2026년 1~6월 실제값으로 정확도(MAPE 등)를 검증한 뒤, 이후 기간의 증가·감소 방향을 제시한다
+   - 지금 있는 것: 1절 전체 이용건수의 월별 감소폭 예측(전년 같은 달 대비, 2026년 상반기 검증 포함). ①의 판단(줄고 있다)을 이어받는다
 
 **제외·축소한 것**
 
@@ -183,6 +184,8 @@ conda env update -n bigdata-final -f environment.yml --prune
 
 numpy·scipy의 BLAS는 `environment.yml`의 `libblas` 줄로 OpenBLAS에 고정되어 있습니다. Windows 기본값인 MKL은 Jupyter 커널(env 활성화 없이 실행됨)에서 행렬 곱 한 번에 죽어, 그래프 셀마다 커널이 재시작됩니다. 이렇게 되면 위 `conda env update` 명령을 실행한 뒤 `check_env.py`의 "BLAS·그림 저장"이 OK인지 확인합니다.
 
+같은 이유로 Jupyter 커널에서는 Prophet이 CmdStan을 찾지 못해 `'Prophet' object has no attribute 'stan_backend'` 오류가 납니다. `06_forecast.ipynb` 첫 코드 셀이 prophet을 불러오기 전에 `CMDSTAN`과 PATH를 env 활성화 때처럼 정하므로, Prophet을 쓰는 노트북은 그 셀을 그대로 앞에 둡니다.
+
 ### 클라우드에서 작업하기 (Claude Code 클라우드 세션)
 
 원본 데이터(8GB)는 git에 없으므로, 클라우드 세션은 GitHub Release [`data`](https://github.com/bigdata-final-team/bigdata-final/releases/tag/data)에서 받습니다. Release에는 `data/interim` 전체(대여이력 월별 parquet, `usage_monthly.parquet`)와 `data/raw`의 작은 폴더(`usage_monthly`, `stations`, `new_members`, `subway_ridership`)만 묶어 올렸습니다. 모두 합쳐 약 1.8GB입니다.
@@ -261,7 +264,7 @@ data/raw/
 
 | 파일 | 한 줄 | 기간 | 만드는 절 | 쓰는 노트북 |
 |------|-------|------|-----------|-------------|
-| `usage_monthly_agg.parquet` | 달 × 이용권_대분류 × 성별 × 연령대의 이용건수 (대여소는 합침, 성별 결측·연령 '기타' 포함) | 2022-01~2026-06 | 01의 2절 | 02 |
+| `usage_monthly_agg.parquet` | 달 × 이용권_대분류 × 성별 × 연령대의 이용건수 (대여소는 합침, 성별 결측·연령 '기타' 포함) | 2022-01~2026-06 | 01의 2절 | 02, 06 |
 | `usage_monthly_stations.parquet` | 달마다 대여가 있었던 대여소 수 (센터·정비 코드 제외) | 2022-01~2026-06 | 01의 2절 | 02 |
 | `new_members_monthly.parquet` | 가입월 × 성별 × 연령대의 신규 가입건수 | 2022-01~2026-06 | 01의 2절 | 02 |
 
@@ -278,7 +281,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 
 ### notebooks/ — 분석 노트북
 
-`00`은 `src/` 사용법, `01`은 전처리이고, `02`~`06`이 [분석 흐름](#분석-흐름) ①~⑤입니다. 지금은 `00`~`02`가 있고 `03`~`06`은 만들 노트북입니다. 만들면 이 표에 링크와 담당을 적습니다. [협업 규칙](CONTRIBUTING.md#노트북-규칙)대로 한 노트북은 한 사람이 맡습니다. `01`만 예외로, 노트북마다 절을 나눠 여러 사람이 씁니다.
+`00`은 `src/` 사용법, `01`은 전처리이고, `02`~`06`이 [분석 흐름](#분석-흐름) ①~⑤입니다. 지금은 `00`~`02`와 `06`(1절만)이 있고 `03`~`05`는 만들 노트북입니다. 만들면 이 표에 링크와 담당을 적습니다. [협업 규칙](CONTRIBUTING.md#노트북-규칙)대로 한 노트북은 한 사람이 맡습니다. `01`만 예외로, 노트북마다 절을 나눠 여러 사람이 씁니다.
 
 | 노트북 | 내용 | 담당 |
 |--------|------|------|
@@ -288,7 +291,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 | `03_routes.ipynb` | ② 출퇴근 노선 판별, 이용 유형 나누기 | |
 | `04_compare.ipynb` | ③ 출퇴근 vs 여가·생활 비교, 대여소 군집, 현재 이용 결과 | |
 | `05_age.ipynb` | ④ 연령대별 이용 유형, 신규가입자 연령 구성 | |
-| `06_forecast.ipynb` | ⑤ 이용 방향 예측과 2026년 상반기 검증 | |
+| [`06_forecast.ipynb`](notebooks/06_forecast.ipynb) | ⑤ 이용 방향 예측과 2026년 상반기 검증. 지금은 전체 이용건수의 월별 감소폭 예측(1절)만 있음 | |
 
 - 노트북을 열 때 커널로 **bigdata-final** 환경을 고릅니다 (VS Code 오른쪽 위 커널 선택, 또는 `jupyter lab`).
 - 노트북 안에서 경로는 `notebooks/` 기준이므로 데이터는 `../data/...`로 접근합니다.
