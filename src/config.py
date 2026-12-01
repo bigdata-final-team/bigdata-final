@@ -32,11 +32,10 @@ COMMUTE_ABSENT_DAYS = 2
 # 한 달에 15일 이하로 나타난 노선은 평일 수와 상관없이 출퇴근 노선이 아니다(최소 16일).
 # 평일이 17일 이하인 달(2022~2026년에는 2026년 2월뿐)에만 위 기준보다 엄격해진다. (2026-11-29)
 COMMUTE_MIN_DAYS = 16
-# 노선 판정 연도. 해마다 판정해 이 해들에 모두 출퇴근 노선인 (구간, 노선)만 출퇴근 노선으로 쓴다.
-# 한 해의 출퇴근 노선 = 그 해 한 달이라도 위 기준을 넘은 (구간, 노선). 한 해에만 나온 반복은 빼서
-# 오판을 줄인다. 2026년 상반기는 예측 검증 기간이라 판정 연도에 넣지 않고, 이 노선들에 월별 기준만
-# 그대로 적용한다. (2026-11-29)
-ROUTE_YEARS: tuple[int, ...] = (2024, 2025)
+# 출퇴근 노선은 달마다 따로 판정한다: 그 달 위 기준을 넘은 (구간, 노선)이 그 달의 출퇴근 노선이고,
+# 다른 달·다른 해에도 반복됐는지는 보지 않는다. 여러 해에 모두 나온 노선만 남기면 기간 중에 새로 생기거나
+# 없어진 출퇴근 노선이 여가·생활로 섞이기 때문이다. 2026년 상반기도 같은 방식이다. (2026-12-01.
+# 그전에는 해마다 판정해 2024·2025년 모두 출퇴근 노선인 것만 썼다)
 # 출퇴근 시간대. 시간대 h는 h:00~h:59를 뜻한다(7 → 07:00~07:59). 끝 시각은 넣지 않는다:
 # 09:00, 20:00에 탄 이용은 "그 외"다. (2026-11-29)
 COMMUTE_AM_HOURS: tuple[int, ...] = (7, 8)  # 출근 구간 07:00~08:59
@@ -81,12 +80,11 @@ def criteria_note(*parts: str) -> str:
         raise ValueError(f"없는 기준 {bad}. 쓸 수 있는 것: {list(NOTE_PARTS)}")
     am = f"{COMMUTE_AM_HOURS[0]:02d}~{COMMUTE_AM_HOURS[-1] + 1:02d}시"
     pm = f"{COMMUTE_PM_HOURS[0]:02d}~{COMMUTE_PM_HOURS[-1] + 1:02d}시"
-    years = "·".join(str(y) for y in ROUTE_YEARS)
     text = {
         "hours": f"출퇴근 시간대 {am}·{pm}",
         "routes": (
-            f"출퇴근 노선은 그 달 평일 수 − {COMMUTE_ABSENT_DAYS}일(최소 {COMMUTE_MIN_DAYS}일) 이상, "
-            f"{years}년 모두 반복"
+            f"출퇴근 노선은 그 달 평일 수 − {COMMUTE_ABSENT_DAYS}일(최소 {COMMUTE_MIN_DAYS}일) 이상 반복"
+            "(달마다 판정)"
         ),
         "stations": f"한 달 대여 {STATION_LOW_USE_RENTALS}건 이하 대여소 제외",
         "proximity": f"역 인근 {NEAR_STATION_M}m 이하, 역에서 먼 대여소 {FAR_STATION_M / 1000:g}km 초과",

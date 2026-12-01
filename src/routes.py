@@ -8,22 +8,16 @@
   구간 안이면 몇 시에 탔든 같은 날로 센다(07:50에 탄 날과 08:10에 탄 날은 둘 다 출근 구간 출현).
 - 월별 판정: 한 달 평일 중 (그 달 평일 수 − COMMUTE_ABSENT_DAYS)일 이상 출근 구간이나 퇴근 구간에
   나타난 노선. 연차 등으로 한 달에 이틀까지는 빠질 수 있다고 본다. 15일 이하로 나타난 노선은
-  평일 수와 상관없이 아니다(COMMUTE_MIN_DAYS = 16). 달마다 따로 판정한다.
-- 출퇴근 노선: 해마다 판정해 ROUTE_YEARS(2024·2025년) 모두 출퇴근 노선인 (구간, 노선) 가운데
-  그 달 월별 판정을 넘은 것. 한 해의 출퇴근 노선 = 그 해 한 달이라도 월별 판정을 넘은 (구간, 노선).
+  평일 수와 상관없이 아니다(COMMUTE_MIN_DAYS = 16).
+- 출퇴근 노선: 월별 판정을 넘은 (달, 구간, 노선). 달마다 따로 판정하고, 다른 달·다른 해에도
+  반복됐는지는 보지 않는다(2026-12-01). 2026년 상반기도 같다.
 - 이용 유형: 평일에 출퇴근 노선으로(같은 달·같은 구간) 탄 이용은 "출퇴근", 나머지는 모두 "여가·생활".
   출퇴근 시간대 밖에서 반복되는 노선도 여가·생활이다.
 - 대여소 단위 분석에서는 그 달 대여 STATION_LOW_USE_RENTALS(5)건 이하인 대여소를 뺀다(station_rentals).
 
-    from src import config, loaders, routes
-    yearly = []
-    for year in config.ROUTE_YEARS:                     # 해마다 판정
-        stats = routes.build_route_stats(loaders.available_months("rent_history", year))
-        yearly.append(routes.yearly_commute_routes(stats, routes.flag_repeated_routes(stats)))
-    confirmed = routes.confirmed_routes(pd.concat(yearly))   # 모든 해에 출퇴근 노선인 (구간, 노선)
-
+    from src import loaders, routes
     stats = routes.build_route_stats([f"2024-{m:02d}" for m in range(1, 13)])
-    flag = routes.restrict_to_confirmed(stats, routes.flag_repeated_routes(stats), confirmed)
+    flag = routes.flag_repeated_routes(stats)                 # 달마다 출퇴근 노선
     routes.use_type_counts(stats, flag)                       # 달마다 출퇴근·여가·생활 건수
 
     rent = loaders.load_rent_history(months=["2024-05"])
@@ -164,7 +158,7 @@ def flag_repeated_routes(
     나타난 노선이면 True.
 
     출근 구간과 퇴근 구간은 따로 판정한다. 아침에만 반복되는 A → B는 출근 줄만 True다.
-    최종 출퇴근 노선은 이 결과를 restrict_to_confirmed()로 여러 해에 겹치는 노선만 남긴 것이다.
+    이 결과가 그 달의 출퇴근 노선이다(달마다 따로 판정). use_type(), use_type_counts(), mark_reverse_pairs()에 넣는다.
     absent_days: 한 달에 빠져도 되는 평일 수. 생략하면 config.COMMUTE_ABSENT_DAYS(팀이 정한 값, 2일).
         기준을 바꿔 가며 결과가 얼마나 변하는지 볼 때 0, 1, 3, 4처럼 바꿔 넣는다.
     min_days: 평일 수와 상관없이 필요한 최소 출현일수. 생략하면 config.COMMUTE_MIN_DAYS(팀이 정한 값, 16일:
@@ -192,7 +186,7 @@ def flag_repeated_routes(
 def mark_reverse_pairs(stats: pd.DataFrame, flag: pd.Series) -> pd.Series:
     """같은 달에 출근 A → B 반복 노선과 퇴근 B → A 반복 노선이 함께 있으면 둘 다 True. 출퇴근 근거 보강용.
 
-    flag는 restrict_to_confirmed()(최종 출퇴근 노선)나 flag_repeated_routes()(월별 판정) 결과.
+    flag는 flag_repeated_routes() 결과(출퇴근 노선).
     """
     flag = flag.astype(bool)
     hit = stats.loc[flag, ["연월", "시간구분", "대여소번호", "반납대여소번호"]]
@@ -210,62 +204,6 @@ def mark_reverse_pairs(stats: pd.DataFrame, flag: pd.Series) -> pd.Series:
     out = pd.Series(False, index=stats.index)
     out[hit.index] = paired.to_numpy()
     return out.rename("역방향반복")
-
-
-ROUTE_KEYS = ["시간구분", "대여소번호", "반납대여소번호"]  # 달을 뺀 (구간, 노선)
-
-
-def yearly_commute_routes(stats: pd.DataFrame, flag: pd.Series) -> pd.DataFrame:
-    """연도마다 출퇴근 노선 목록. 한 해의 출퇴근 노선 = 그 해 한 달이라도 flag=True인 (구간, 노선).
-
-    flag는 flag_repeated_routes() 결과. 반환: 연도, 시간구분, 대여소번호, 반납대여소번호, 판정달수
-    (그 해 몇 달 월별 판정을 넘었는지). 해마다 따로 만든 결과를 pd.concat으로 이어 confirmed_routes()에 넣는다.
-    """
-    hit = stats.loc[flag.astype(bool), ["연월", *ROUTE_KEYS]]
-    out = pd.DataFrame(
-        {
-            "연도": hit["연월"].astype(str).str[:4].astype("int64").to_numpy(),
-            **{col: hit[col].astype(str).to_numpy() for col in ROUTE_KEYS},
-        }
-    )
-    return (
-        out.groupby(["연도", *ROUTE_KEYS]).size().rename("판정달수").reset_index()
-    )
-
-
-def confirmed_routes(
-    yearly: pd.DataFrame, years: Iterable[int] | None = None
-) -> pd.DataFrame:
-    """years의 모든 해에 출퇴근 노선인 (구간, 노선)만 남긴다. 한 해에만 나온 반복은 빼서 오판을 줄인다.
-
-    yearly: yearly_commute_routes() 결과(여러 해를 이어 붙인 것). years: 생략하면 config.ROUTE_YEARS(2024·2025).
-    반환: 시간구분, 대여소번호, 반납대여소번호, 판정달수_<연도>(해마다 몇 달 월별 판정을 넘었는지)
-    """
-    years = sorted(config.ROUTE_YEARS if years is None else years)
-    missing = [y for y in years if y not in set(yearly["연도"])]
-    if missing:
-        raise ValueError(
-            f"yearly에 {missing}년 결과가 없다. 그 해를 판정해 yearly_commute_routes() 결과를 넣을 것"
-        )
-    wide = yearly[yearly["연도"].isin(years)].pivot_table(
-        index=ROUTE_KEYS, columns="연도", values="판정달수", aggfunc="sum", fill_value=0
-    )
-    out = wide[(wide > 0).all(axis=1)].astype("int64")
-    out.columns = [f"판정달수_{y}" for y in out.columns]
-    return out.reset_index()
-
-
-def restrict_to_confirmed(
-    stats: pd.DataFrame, flag: pd.Series, confirmed: pd.DataFrame
-) -> pd.Series:
-    """월별 판정(flag) 가운데 confirmed에 있는 (구간, 노선)만 True. 이것이 최종 출퇴근 노선이다.
-
-    flag는 flag_repeated_routes(), confirmed는 confirmed_routes() 결과. 판정 연도 밖의 달(2026년 상반기 등)에도
-    같은 confirmed를 쓴다. use_type(), use_type_counts(), mark_reverse_pairs()에 이 결과를 넣는다.
-    """
-    known = pd.MultiIndex.from_frame(confirmed[ROUTE_KEYS].astype(str))
-    mine = pd.MultiIndex.from_arrays([stats[col].astype(str) for col in ROUTE_KEYS])
-    return (flag.astype(bool) & mine.isin(known)).rename("출퇴근노선")
 
 
 def station_rentals(stats: pd.DataFrame, max_rentals: int | None = None) -> pd.DataFrame:
@@ -293,7 +231,7 @@ def use_type(
     """대여 한 건마다 이용 유형("출퇴근" / "여가·생활")을 붙인다. 연령대 × 이용 유형(④)처럼 건별로 볼 때 쓴다.
 
     rent: 대여일시, 대여소번호, 반납대여소번호가 있는 표. stats·flag: build_route_stats()와
-    restrict_to_confirmed() 결과(같은 달을 담고 있어야 한다).
+    flag_repeated_routes() 결과(같은 달을 담고 있어야 한다).
     평일에 그 달의 출퇴근 노선으로, 그 노선이 반복된 구간(출근·퇴근)에 탄 이용이 "출퇴근"이고,
     나머지는 모두 "여가·생활"이다. 대여일시·대여소번호·반납대여소번호 중 하나라도 비면 결측.
     """
@@ -321,7 +259,7 @@ def use_type_counts(stats: pd.DataFrame, flag: pd.Series) -> pd.DataFrame:
     """달마다 출퇴근·여가·생활 이용 건수, 출퇴근 비중, 출퇴근 노선 수. 대여이력을 다시 읽지 않고 stats로 센다.
 
     반환: 연월 인덱스, 컬럼 = 출퇴근, 여가·생활, 출퇴근비중, 출퇴근노선수
-    flag는 restrict_to_confirmed() 결과(최종 출퇴근 노선). 월별 판정만 볼 때는 flag_repeated_routes() 결과를 넣는다.
+    flag는 flag_repeated_routes() 결과(출퇴근 노선). 기준을 바꿔 볼 때는 absent_days 등을 바꾼 결과를 넣는다.
     - 출퇴근 = 출퇴근 노선(flag=True)의 평일건수. 여가·생활 = 나머지 평일건수 + 휴일건수 전부
     - 출퇴근노선수: 그 달에 출근이나 퇴근 구간에서 출퇴근 노선으로 잡힌 노선(대여소 → 반납소) 수
     stats에 없는 기록(반납대여소번호가 빈 기록)은 세지 않는다.
