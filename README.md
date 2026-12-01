@@ -305,7 +305,8 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 | `05_age.ipynb` | ④ 연령대별 이용 유형, 신규가입자 연령 구성 | |
 | [`06_forecast.ipynb`](notebooks/06_forecast.ipynb) | ⑤ 이용 방향 예측과 2026년 상반기 검증. 지금은 전체 이용건수의 월별 감소폭 예측(1절)만 있음 | |
 
-- 노트북을 열 때 커널로 **bigdata-final** 환경을 고릅니다 (VS Code 오른쪽 위 커널 선택, 또는 `jupyter lab`).
+- 노트북을 열 때 커널로 **bigdata-final** 커널을 고릅니다. VS Code: 오른쪽 위 커널 선택 → Select Another Kernel → **Jupyter Kernel** → `bigdata-final`. JupyterLab: 저장소 루트에서 `conda run -n bigdata-final jupyter lab`.
+  - Python Environments 쪽에서 고르면 노트북 메타데이터의 커널 이름이 `python3`(표시 이름은 고른 env 이름)로 바뀌어, 다른 PC에서는 엉뚱한 env로 열립니다. 커밋할 때 노트북 맨 아래 `"kernelspec"`의 `"name"`이 `"bigdata-final"`인지 확인합니다.
 - 노트북 안에서 경로는 `notebooks/` 기준이므로 데이터는 `../data/...`로 접근합니다.
 - 같은 코드를 두 번 이상 복사하게 되면 `src/`로 옮길 때입니다.
 
