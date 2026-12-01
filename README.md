@@ -182,6 +182,33 @@ conda env update -n bigdata-final -f environment.yml --prune
 
 numpy·scipy의 BLAS는 `environment.yml`의 `libblas` 줄로 OpenBLAS에 고정되어 있습니다. Windows 기본값인 MKL은 Jupyter 커널(env 활성화 없이 실행됨)에서 행렬 곱 한 번에 죽어, 그래프 셀마다 커널이 재시작됩니다. 이렇게 되면 위 `conda env update` 명령을 실행한 뒤 `check_env.py`의 "BLAS·그림 저장"이 OK인지 확인합니다.
 
+### 클라우드에서 작업하기 (Claude Code 클라우드 세션)
+
+원본 데이터(8GB)는 git에 없으므로, 클라우드 세션은 GitHub Release [`data`](https://github.com/bigdata-final-team/bigdata-final/releases/tag/data)에서 받습니다. Release에는 `data/interim` 전체(대여이력 월별 parquet, `usage_monthly.parquet`)와 `data/raw`의 작은 폴더(`usage_monthly`, `stations`, `new_members`, `subway_ridership`)만 묶어 올렸습니다. 모두 합쳐 약 1.8GB입니다.
+
+- 빠진 것: `raw/rent_history`(6.7GB, interim parquet로 대신), `raw/availability`(아직 쓰는 노트북 없음), `raw/subway_stations`(역사마스터는 권한 요청 자료라 공개 저장소에 원본을 올리지 않음). 이것이 필요한 작업은 로컬에서 합니다.
+- 클라우드에는 conda가 없어 같은 버전의 `requirements.txt`를 pip로 설치합니다(Python 3.12).
+
+처음 한 번, claude.ai/code의 클라우드 환경 설정에서:
+
+1. **Network access**는 Limited(기본값)로 둡니다. github.com과 Release 다운로드 주소, PyPI가 이미 허용되어 있습니다.
+2. **Setup script**에 아래 한 줄을 넣습니다. 패키지 설치와 데이터 받기를 한 번 하고, 5분 안에 끝나면 결과가 약 7일 캐시되어 다음 세션은 바로 시작합니다.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bigdata-final-team/bigdata-final/main/scripts/cloud_setup.sh | bash
+```
+
+세션이 시작될 때마다 [`.claude/settings.json`](.claude/settings.json)의 SessionStart 훅이 [`scripts/cloud_setup.sh --session`](scripts/cloud_setup.sh)을 실행합니다. Release에서 바뀐 묶음만 받고 `data/interim`, `data/raw/<폴더>`를 받아 둔 곳(`/opt/bigdata-final-data`)에 심볼릭 링크로 겁니다. Setup script를 넣지 않았어도 이 훅이 설치와 받기를 하지만, 세션마다 몇 분씩 걸립니다. 로컬에서는 훅이 아무것도 하지 않습니다.
+
+데이터를 새로 받거나 interim parquet를 다시 만들었으면 로컬에서 Release를 갱신합니다. 같은 이름의 묶음은 덮어쓰고, 다음 클라우드 세션이 바뀐 묶음만 받습니다.
+
+```powershell
+conda run -n bigdata-final python scripts/data_release.py pack     # data/_release/에 tar 묶음 (파일당 2GiB 미만)
+conda run -n bigdata-final python scripts/data_release.py upload   # gh로 Release data에 올림 (저장소 쓰기 권한 필요)
+```
+
+새 PC에서도 `python scripts/data_release.py fetch`로 같은 묶음을 `data/`에 받을 수 있습니다. 대여이력 zip을 받아 parquet로 바꾸는 시간이 줄어듭니다.
+
 ## 폴더 구조
 
 ```
@@ -193,6 +220,7 @@ bigdata-final/
 ├─ notebooks/      분석 단계별 Jupyter 노트북
 ├─ src/            여러 노트북에서 같이 쓰는 함수와 설정값 (.py)
 ├─ figures/        발표용 그림 (viz.save_fig가 처음 저장할 때 만든다)
+├─ scripts/        데이터 Release 묶기·받기(data_release.py), 클라우드 세션 준비(cloud_setup.sh)
 ├─ check_env.py      환경 설치 확인 스크립트
 ├─ environment.yml   conda env 정의 (로컬 설치용)
 └─ requirements.txt  같은 버전 목록 (check_env.py와 CI가 읽음)
@@ -217,7 +245,7 @@ data/raw/
 
 - `src/loaders.py`가 이 폴더 이름으로 파일을 찾습니다. 아직 만들지 않은 폴더(`usage_hourly`, `weather`)도 받을 때 이 이름에 맞춥니다.
 - 원본은 절대 덮어쓰지 않습니다. 정리한 결과는 항상 `data/processed/`에 새 파일로 저장합니다. 그래야 실수해도 원본에서 다시 시작할 수 있습니다.
-- 용량이 커서 git에 올리지 않습니다. 대신 아래 데이터 출처의 **받은 파일 기록** 표에 받은 범위와 날짜를 적어 두면 다른 컴퓨터에서도 같은 데이터를 다시 받을 수 있습니다.
+- 용량이 커서 git에 올리지 않습니다. 대신 아래 데이터 출처의 **받은 파일 기록** 표에 받은 범위와 날짜를 적어 두면 다른 컴퓨터에서도 같은 데이터를 다시 받을 수 있습니다. 클라우드 세션과 새 PC용으로 일부는 GitHub Release에 묶어 둡니다([클라우드에서 작업하기](#클라우드에서-작업하기-claude-code-클라우드-세션)).
 - 대여이력은 2024년 파일 하나가 zip으로 약 2GB입니다. 디스크 여유 공간을 먼저 확인합니다.
 - 대여이력 2026년분은 연 단위 zip이 아니라 달마다 csv(`..._2601.csv` 등)로 제공됩니다. 받은 csv를 압축하거나 이름을 바꾸지 말고 그대로 `rent_history/`에 넣으면 `loaders`가 zip과 같은 방식으로 읽습니다. 2026년분에는 `자전거구분` 컬럼이 없어 결측으로 채웁니다.
 
@@ -376,7 +404,8 @@ by_age = loaders.drop_other_age(rent)
 `.gitignore`에 정의되어 있습니다.
 
 - `data/raw/` 안의 파일 (`.gitkeep`만 올라감)
-- `data/interim/` (대여이력 월별 parquet 등, 원본에서 다시 만들 수 있음)
+- `data/interim/` (대여이력 월별 parquet 등, 원본에서 다시 만들 수 있음. Release `data`에 묶어 둠)
+- `data/_release/`, `data/.release/` (`scripts/data_release.py`의 묶음 파일과 받은 기록)
 - `.ipynb_checkpoints/`, `__pycache__/`, `.mypy_cache/`
 - `.vscode/`, `.idea/` 등 IDE 설정, `.env`(비밀키), `.claude/settings.local.json`, `.claude/worktrees/`
 
