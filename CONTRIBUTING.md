@@ -87,9 +87,9 @@ ruff 버전은 `environment.yml`과 `requirements.txt`에 고정되어 있고, C
 
 ## 공개 저장소 주의
 
-누구나 코드, 커밋 기록, `data/processed/`를 볼 수 있습니다.
+누구나 코드, 커밋 기록, `data/processed/`, Release `data`의 데이터 묶음을 볼 수 있습니다.
 
-- 재배포가 금지된 데이터(대회 데이터, 이용 약관이 있는 자료 등)는 `data/processed/`에도 올리지 않습니다. 출처만 README **데이터 출처**에 적습니다.
+- 재배포가 금지된 데이터(대회 데이터, 이용 약관이 있는 자료 등)는 `data/processed/`에도, Release에도 올리지 않습니다. 출처만 README **데이터 출처**에 적습니다. Release에 넣을 폴더는 `scripts/data_release.py`의 `RAW_FOLDERS`에서 고르며, 역사마스터(`subway_stations`)는 넣지 않습니다.
 - 커밋에 개인 이메일이 남지 않도록 GitHub noreply 주소를 씁니다. 주소는 GitHub **Settings → Emails**에 나옵니다.
   ```powershell
   git config --global user.email "<번호>+<아이디>@users.noreply.github.com"

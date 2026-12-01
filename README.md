@@ -66,7 +66,7 @@
    - 출근 A → B, 퇴근 B → A처럼 반대 방향이 함께 반복되면 출퇴근 근거를 보강한다
    - 평일에 출퇴근 노선으로 탄 이용이 아니면 모두 여가·생활로 묶는다 (주말·공휴일 이용, 왕복 이용, 출퇴근 시간대 밖 이용 포함)
    - 출퇴근 노선 수와 노선별 이용 건수를 산출한다
-   - 교차 확인: 시간대별 이용정보로 주말을 여가 기준선으로 삼아 구한 통근 비중과 비교한다
+   - 교차 확인: 대여이력을 시간대별로 세어, 주말을 여가 기준선으로 삼아 구한 통근 비중과 비교한다 (`metrics`)
 3. **출퇴근 vs 여가·생활 비교, 현재 이용 결과** · `04_compare.ipynb`
    - 유형별 시간대·요일 분포, 이용시간·이동거리, 정기권 비중 비교
    - 대여소 유형 군집(K-means). 기대 유형은 출퇴근형·여가·생활형이고, 이름은 결과를 보고 붙인다. 그 달 대여 5건 이하인 대여소는 뺀다
@@ -84,14 +84,16 @@
    - 기간: 전체·연령대별 이용량은 2022년 1월부터, 출퇴근·여가·생활 유형별 이용량은 대여소 정보가 있는 2024년 1월부터
    - 기온·강수량(ASOS)은 보조 변수로 넣어 날씨 효과를 뺀 추세를 본다
    - 2025년까지로 학습하고 2026년 1~6월 실제값으로 정확도(MAPE 등)를 검증한 뒤, 이후 기간의 증가·감소 방향을 제시한다
+   - 지금 있는 것: 1절 전체 이용건수의 월별 감소폭 예측(전년 같은 달 대비, 2026년 상반기 검증 포함). ①의 판단(줄고 있다)을 이어받는다
 
 **제외·축소한 것**
 
 - 자치구별 공간 확산: 제외
 - 지하철 연계: ③의 선택 항목 (출퇴근 노선 해석 보조)
 - 공급 신뢰성(대여가능 수량): 여유가 있을 때만
-- 날씨: ⑤ 예측의 보조 변수
+- 날씨: ⑤ 예측의 보조 변수. ①에서는 튀는 달을 설명하는 참고 자료로 월 평균만 쓴다
 - 기계학습 모델(XGBoost·LightGBM 등) 예측: 시간이 되면 추가. ⑤는 Prophet으로 한다
+- 시간대별 이용정보(OA-15245): 쓰지 않음. 반납 대여소가 없어 노선 판정(②)을 할 수 없다. 시간대별 이용은 받아 둔 대여이력으로 구한다
 
 ## 판정 기준
 
@@ -112,6 +114,7 @@
 | 성별 결측 | 성별이 빈 이용은 성별을 쓰는 분석에서만 빼고, 기간마다 결측 비중을 함께 적는다. 전체 이용량·연령대 집계에는 남긴다. 결측 비중이 기간마다 달라 남녀 **건수**의 증감률은 결측이 줄어든 만큼 부풀려지므로, 기간끼리는 **비중**으로 비교한다 | 없음 (노트북에서 `df[df["성별"].notna()]`) | ① ④ |
 | 이용이 적은 대여소 | 그 달 대여가 **5건 이하**인 대여소는 대여소 단위 분석(③ 대여소 군집·지도, 통근 지수)에서 그 달 뺀다. 노선에는 이용 건수로 빼는 기준을 두지 않는다 | `config.STATION_LOW_USE_RENTALS = 5`, `routes.station_rentals()` | ② ③ |
 | 추세·예측 기간 | 전체·연령대별 이용량, 신규가입자: **2022년 1월~2026년 6월**. 출퇴근·여가·생활 유형별 이용량: 대여소 정보가 있는 **2024년 1월~2026년 6월** | `config.TREND_PERIOD`, `config.TYPE_TREND_PERIOD` | ① ④ ⑤ |
+| 예측용 유형별 시계열 | **대여이력**에 위 노선 판정과 이용 유형을 적용해 달마다 출퇴근·여가·생활 이용건수를 센다. 기간은 위 유형별 추세·예측 기간(2024년 1월~2026년 6월). 시간대별 이용정보(OA-15245)는 반납 대여소가 없어 노선 판정을 할 수 없으므로 쓰지 않는다 (2026-12-01 정함) | `routes.use_type_counts()`, `config.TYPE_TREND_PERIOD` | ⑤ |
 | 역 거리 구분 (선택 분석) | 역 인근 **300m 이하**, 역에서 먼 대여소 **1km 초과**, 그 사이는 '중간'. 역사마스터의 역 대표 좌표까지 거리 | `config.NEAR_STATION_M = 300`, `config.FAR_STATION_M = 1000` | ③ |
 
 ### 아직 정하지 않은 것
@@ -120,7 +123,6 @@
 
 | 항목 | 지금 상태 | 단계 |
 |------|-----------|:----:|
-| 예측용 유형별 시계열 | 기간은 2024년 1월부터로 정함(위 표). 만드는 방법은 미정: 대여이력에 위 노선 판정을 적용하거나(2024년 1월~2026년 6월을 받아 두었다), 시간대별 이용정보로 만든다 | ⑤ |
 | 현재 이용 결과 기간 | 미정. ③ 산출(현재 이용 구성)을 판정 연도마다 낼지, 가장 최근 해만 낼지 | ③ |
 
 판정 기준에 따라 출퇴근 노선 수가 달라지므로, 빠져도 되는 날 수(`flag_repeated_routes(stats, absent_days=0)`, `absent_days=4` 등)나 판정 연도(`confirmed_routes(yearly, years=[2024])`)를 바꿔 가며 결과가 얼마나 변하는지도 함께 보여 줍니다. 발표 전 선행연구를 RISS·DBpia에서 추가로 찾습니다.
@@ -182,6 +184,35 @@ conda env update -n bigdata-final -f environment.yml --prune
 
 numpy·scipy의 BLAS는 `environment.yml`의 `libblas` 줄로 OpenBLAS에 고정되어 있습니다. Windows 기본값인 MKL은 Jupyter 커널(env 활성화 없이 실행됨)에서 행렬 곱 한 번에 죽어, 그래프 셀마다 커널이 재시작됩니다. 이렇게 되면 위 `conda env update` 명령을 실행한 뒤 `check_env.py`의 "BLAS·그림 저장"이 OK인지 확인합니다.
 
+같은 이유로 Jupyter 커널에서는 Prophet이 CmdStan을 찾지 못해 `'Prophet' object has no attribute 'stan_backend'` 오류가 납니다. `06_forecast.ipynb` 첫 코드 셀이 prophet을 불러오기 전에 `CMDSTAN`과 PATH를 env 활성화 때처럼 정하므로, Prophet을 쓰는 노트북은 그 셀을 그대로 앞에 둡니다.
+
+### 클라우드에서 작업하기 (Claude Code 클라우드 세션)
+
+원본 데이터(8GB)는 git에 없으므로, 클라우드 세션은 GitHub Release [`data`](https://github.com/bigdata-final-team/bigdata-final/releases/tag/data)에서 받습니다. Release에는 `data/interim` 전체(대여이력 월별 parquet, `usage_monthly.parquet`)와 `data/raw`의 작은 폴더(`usage_monthly`, `stations`, `new_members`, `subway_ridership`)만 묶어 올렸습니다. 모두 합쳐 약 1.8GB입니다.
+
+- 빠진 것: `raw/rent_history`(6.7GB, interim parquet로 대신), `raw/availability`(아직 쓰는 노트북 없음), `raw/subway_stations`(역사마스터는 권한 요청 자료라 공개 저장소에 원본을 올리지 않음). 이것이 필요한 작업은 로컬에서 합니다.
+- 클라우드에는 conda가 없어 같은 버전의 `requirements.txt`를 pip로 설치합니다(Python 3.12).
+
+처음 한 번, claude.ai/code의 클라우드 환경 설정에서:
+
+1. **Network access**는 Limited(기본값)로 둡니다. github.com과 Release 다운로드 주소, PyPI가 이미 허용되어 있습니다.
+2. **Setup script**에 아래 한 줄을 넣습니다. 패키지 설치와 데이터 받기를 한 번 하고, 5분 안에 끝나면 결과가 약 7일 캐시되어 다음 세션은 바로 시작합니다.
+
+```bash
+curl --proto "=https" --tlsv1.2 -fsSL https://raw.githubusercontent.com/bigdata-final-team/bigdata-final/main/scripts/cloud_setup.sh | bash
+```
+
+세션이 시작될 때마다 [`.claude/settings.json`](.claude/settings.json)의 SessionStart 훅이 [`scripts/cloud_setup.sh --session`](scripts/cloud_setup.sh)을 실행합니다. Release에서 바뀐 묶음만 받고 `data/interim`, `data/raw/<폴더>`를 받아 둔 곳(`/opt/bigdata-final-data`)에 심볼릭 링크로 겁니다. Setup script를 넣지 않았어도 이 훅이 설치와 받기를 하지만, 세션마다 몇 분씩 걸립니다. 로컬에서는 훅이 아무것도 하지 않습니다.
+
+데이터를 새로 받거나 interim parquet를 다시 만들었으면 로컬에서 Release를 갱신합니다. 같은 이름의 묶음은 덮어쓰고, 다음 클라우드 세션이 바뀐 묶음만 받습니다.
+
+```powershell
+conda run -n bigdata-final python scripts/data_release.py pack     # data/_release/에 tar 묶음 (파일당 2GiB 미만)
+conda run -n bigdata-final python scripts/data_release.py upload   # gh로 Release data에 올림 (저장소 쓰기 권한 필요)
+```
+
+새 PC에서도 `python scripts/data_release.py fetch`로 같은 묶음을 `data/`에 받을 수 있습니다. 대여이력 zip을 받아 parquet로 바꾸는 시간이 줄어듭니다.
+
 ## 폴더 구조
 
 ```
@@ -193,6 +224,7 @@ bigdata-final/
 ├─ notebooks/      분석 단계별 Jupyter 노트북
 ├─ src/            여러 노트북에서 같이 쓰는 함수와 설정값 (.py)
 ├─ figures/        발표용 그림 (viz.save_fig가 처음 저장할 때 만든다)
+├─ scripts/        데이터 Release 묶기·받기(data_release.py), 클라우드 세션 준비(cloud_setup.sh)
 ├─ check_env.py      환경 설치 확인 스크립트
 ├─ environment.yml   conda env 정의 (로컬 설치용)
 └─ requirements.txt  같은 버전 목록 (check_env.py와 CI가 읽음)
@@ -205,19 +237,20 @@ bigdata-final/
 ```
 data/raw/
 ├─ usage_monthly/      이용정보(월별)        OA-15248
-├─ usage_hourly/       이용정보(시간대별)    OA-15245
 ├─ rent_history/       대여이력              OA-15182
 ├─ stations/           대여소 정보           OA-13252
 ├─ new_members/        신규가입자(일별)      OA-15243
-├─ weather/            기상청 ASOS
+├─ weather/            날씨 (기상청 날씨누리 과거관측, 서울 108)
 ├─ subway_stations/    서울시 역사마스터 (선택, 결과값만 저장소에 올림)
 ├─ subway_ridership/   서울교통공사 승하차인원 OA-12921 (선택)
 └─ availability/       대여가능 수량         OA-22382 (선택)
 ```
 
-- `src/loaders.py`가 이 폴더 이름으로 파일을 찾습니다. 아직 만들지 않은 폴더(`usage_hourly`, `weather`)도 받을 때 이 이름에 맞춥니다.
+- `src/loaders.py`가 이 폴더 이름으로 파일을 찾습니다.
+- `weather/`에는 기상청 날씨누리 「과거관측 > 요소별」 페이지(`https://www.weather.go.kr/w/weather/land/past-obs/obs-by-element.do?stn=108&yy=<연도>&obs=<요소코드>`)를 받은 그대로 html로 둡니다. 파일 이름은 `날씨누리_서울108_<연도>_<요소>.html`이고, 요소와 코드는 평균기온 07, 최고기온 08, 최저기온 10, 강수량 21, 신적설 28입니다. `loaders.load_weather_monthly()`가 읽어 월 평균 기온·월 강수량 등으로 묶습니다.
+- 시간대별 이용정보(OA-15245)는 쓰지 않아 받지 않습니다([제외·축소한 것](#분석-흐름)). 시간대별 이용은 대여이력(`load_rent_history()`)으로 구합니다. `load_usage_hourly()` 같은 함수는 없습니다.
 - 원본은 절대 덮어쓰지 않습니다. 정리한 결과는 항상 `data/processed/`에 새 파일로 저장합니다. 그래야 실수해도 원본에서 다시 시작할 수 있습니다.
-- 용량이 커서 git에 올리지 않습니다. 대신 아래 데이터 출처의 **받은 파일 기록** 표에 받은 범위와 날짜를 적어 두면 다른 컴퓨터에서도 같은 데이터를 다시 받을 수 있습니다.
+- 용량이 커서 git에 올리지 않습니다. 대신 아래 데이터 출처의 **받은 파일 기록** 표에 받은 범위와 날짜를 적어 두면 다른 컴퓨터에서도 같은 데이터를 다시 받을 수 있습니다. 클라우드 세션과 새 PC용으로 일부는 GitHub Release에 묶어 둡니다([클라우드에서 작업하기](#클라우드에서-작업하기-claude-code-클라우드-세션)).
 - 대여이력은 2024년 파일 하나가 zip으로 약 2GB입니다. 디스크 여유 공간을 먼저 확인합니다.
 - 대여이력 2026년분은 연 단위 zip이 아니라 달마다 csv(`..._2601.csv` 등)로 제공됩니다. 받은 csv를 압축하거나 이름을 바꾸지 말고 그대로 `rent_history/`에 넣으면 `loaders`가 zip과 같은 방식으로 읽습니다. 2026년분에는 `자전거구분` 컬럼이 없어 결측으로 채웁니다.
 
@@ -231,7 +264,7 @@ data/raw/
 
 | 파일 | 한 줄 | 기간 | 만드는 절 | 쓰는 노트북 |
 |------|-------|------|-----------|-------------|
-| `usage_monthly_agg.parquet` | 달 × 이용권_대분류 × 성별 × 연령대의 이용건수 (대여소는 합침, 성별 결측·연령 '기타' 포함) | 2022-01~2026-06 | 01의 2절 | 02 |
+| `usage_monthly_agg.parquet` | 달 × 이용권_대분류 × 성별 × 연령대의 이용건수 (대여소는 합침, 성별 결측·연령 '기타' 포함) | 2022-01~2026-06 | 01의 2절 | 02, 06 |
 | `usage_monthly_stations.parquet` | 달마다 대여가 있었던 대여소 수 (센터·정비 코드 제외) | 2022-01~2026-06 | 01의 2절 | 02 |
 | `new_members_monthly.parquet` | 가입월 × 성별 × 연령대의 신규 가입건수 | 2022-01~2026-06 | 01의 2절 | 02 |
 
@@ -248,7 +281,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 
 ### notebooks/ — 분석 노트북
 
-`00`은 `src/` 사용법, `01`은 전처리이고, `02`~`06`이 [분석 흐름](#분석-흐름) ①~⑤입니다. 지금은 `00`~`02`가 있고 `03`~`06`은 만들 노트북입니다. 만들면 이 표에 링크와 담당을 적습니다. [협업 규칙](CONTRIBUTING.md#노트북-규칙)대로 한 노트북은 한 사람이 맡습니다. `01`만 예외로, 노트북마다 절을 나눠 여러 사람이 씁니다.
+`00`은 `src/` 사용법, `01`은 전처리이고, `02`~`06`이 [분석 흐름](#분석-흐름) ①~⑤입니다. 지금은 `00`~`02`와 `06`(1절만)이 있고 `03`~`05`는 만들 노트북입니다. 만들면 이 표에 링크와 담당을 적습니다. [협업 규칙](CONTRIBUTING.md#노트북-규칙)대로 한 노트북은 한 사람이 맡습니다. `01`만 예외로, 노트북마다 절을 나눠 여러 사람이 씁니다.
 
 | 노트북 | 내용 | 담당 |
 |--------|------|------|
@@ -258,7 +291,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 | `03_routes.ipynb` | ② 출퇴근 노선 판별, 이용 유형 나누기 | |
 | `04_compare.ipynb` | ③ 출퇴근 vs 여가·생활 비교, 대여소 군집, 현재 이용 결과 | |
 | `05_age.ipynb` | ④ 연령대별 이용 유형, 신규가입자 연령 구성 | |
-| `06_forecast.ipynb` | ⑤ 이용 방향 예측과 2026년 상반기 검증 | |
+| [`06_forecast.ipynb`](notebooks/06_forecast.ipynb) | ⑤ 이용 방향 예측과 2026년 상반기 검증. 지금은 전체 이용건수의 월별 감소폭 예측(1절)만 있음 | |
 
 - 노트북을 열 때 커널로 **bigdata-final** 환경을 고릅니다 (VS Code 오른쪽 위 커널 선택, 또는 `jupyter lab`).
 - 노트북 안에서 경로는 `notebooks/` 기준이므로 데이터는 `../data/...`로 접근합니다.
@@ -288,7 +321,7 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 | 모듈 | 하는 일 | 주요 함수 |
 |------|---------|-----------|
 | `config` | 폴더 경로, [판정 기준](#판정-기준)의 정한 값, 그래프에 적을 기준 문구와 출처 문구 | `DATA_RAW`, `COMMUTE_AM_HOURS`, `COMMUTE_PM_HOURS`, `COMMUTE_ABSENT_DAYS`, `COMMUTE_MIN_DAYS`, `ROUTE_YEARS`, `USE_TYPES`, `RENT_AGE_RANGE`, `STATION_LOW_USE_RENTALS`, `TREND_PERIOD`, `TYPE_TREND_PERIOD`, `NEAR_STATION_M`, `SOURCES`, `criteria_note()` |
-| `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `age_band(생년, 연도)`, `drop_other_age(df)` |
+| `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `load_weather_monthly()`, `load_weather_daily()`, `age_band(생년, 연도)`, `drop_other_age(df)` |
 | | 대여이력·대여가능 수량 zip(대여이력 2026년분은 월별 csv) → 월별 parquet | `available_months("rent_history", 2026)`, `rent_history_to_parquet(2024)`, `load_rent_history(months=...)`, `availability_to_parquet()`, `load_availability()` |
 | | 저장·캐시 | `save_parquet()`, `read_parquet()`, `cached(name, 함수)` |
 | `calendar_kr` | 공휴일(2022~2026), 평일/주말·공휴일 구분, 출근/퇴근 구간 | `add_time_columns(df, "대여일시")`, `day_kind()`, `time_band()`, `count_days()`, `calendar_table()` |
@@ -365,7 +398,7 @@ by_age = loaders.drop_other_age(rent)
 
 1. 아래 데이터 출처에서 필요한 데이터를 받아 `data/raw/<데이터셋 폴더>/`에 넣고 **받은 파일 기록** 표에 적기
 2. `01_preprocessing`의 자기 노트북용 절에서 필요한 컬럼만 읽어 정리·집계하고 `data/processed/`에 parquet로 저장
-3. `02`~`05`에서 분석 단계별로 집계·시각화 (그래프마다 출처와 한계 표기)
+3. `02`~`05`에서 분석 단계별로 집계·시각화 (그래프마다 출처와 한계 표기. 표 색은 노트북에서 맞추지 않아도 되고, 발표자료 작성자가 마지막에 정리)
 4. `06_forecast`에서 예측 모델 학습과 2026년 상반기 검증
 5. 반복해서 쓰는 코드와 설정값은 `src/`로 옮기기
 6. 아직 정하지 않은 항목에 기대는 결과는 그 점을 표시하고, 정해지면 다시 실행
@@ -376,7 +409,8 @@ by_age = loaders.drop_other_age(rent)
 `.gitignore`에 정의되어 있습니다.
 
 - `data/raw/` 안의 파일 (`.gitkeep`만 올라감)
-- `data/interim/` (대여이력 월별 parquet 등, 원본에서 다시 만들 수 있음)
+- `data/interim/` (대여이력 월별 parquet 등, 원본에서 다시 만들 수 있음. Release `data`에 묶어 둠)
+- `data/_release/`, `data/.release/` (`scripts/data_release.py`의 묶음 파일과 받은 기록)
 - `.ipynb_checkpoints/`, `__pycache__/`, `.mypy_cache/`
 - `.vscode/`, `.idea/` 등 IDE 설정, `.env`(비밀키), `.claude/settings.local.json`, `.claude/worktrees/`
 
@@ -393,7 +427,6 @@ by_age = loaders.drop_other_age(rent)
 | 데이터 | 제공 | 주요 항목 | 단계 | 이용허락 | 저장소 |
 |--------|------|-----------|:----:|----------|--------|
 | [공공자전거 따릉이 대여이력 정보](https://data.seoul.go.kr/dataList/OA-15182/F/1/datasetView.do) `OA-15182` | 서울특별시 | 건별 대여·반납 대여소와 일시 (노선 판정의 기준 자료) | ② ③ ④ ⑤ | 제한 없음 | 집계본만 (용량) |
-| [공공자전거 따릉이 이용정보(시간대별)](https://data.seoul.go.kr/dataList/OA-15245/F/1/datasetView.do) `OA-15245` | 서울특별시 | 대여일시·대여시간·대여소·정기권유무·성별·연령대 | ② ③ ④ ⑤ | 제한 없음 | 가공본 가능 |
 | [공공자전거 따릉이 이용정보(월별)](https://data.seoul.go.kr/dataList/OA-15248/F/1/datasetView.do) `OA-15248` | 서울특별시 | 대여소·대여구분(정기·비정기)·성별·연령대·이용건수 | ① ④ | 제한 없음 | 가공본 가능 |
 | [공공자전거 따릉이 대여소 정보](https://data.seoul.go.kr/dataList/OA-13252/F/1/datasetView.do) `OA-13252` | 서울특별시 | 대여소 이름·관리번호·위치·거치대수 (6월·12월 기준) | ② ③ | 제한 없음 | 가공본 가능 |
 
@@ -402,7 +435,7 @@ by_age = loaders.drop_other_age(rent)
 | 데이터 | 제공 | 주요 항목 | 단계 | 이용허락 | 저장소 |
 |--------|------|-----------|:----:|----------|--------|
 | [공공자전거 따릉이 신규가입자 정보(일별)](https://data.seoul.go.kr/dataList/OA-15243/S/1/datasetView.do) `OA-15243` | 서울특별시 | 일별 신규가입자 (사용자구분·성별·연령대) | ① ④ | 공공누리 1유형 (출처표시) | 가공본 가능 |
-| [종관기상관측(ASOS) 시간자료](https://data.kma.go.kr/data/grnd/selectAsosRltmList.do?pgmNo=36) 서울(108) | 기상청 기상자료개방포털 | 기온·강수량 등 | ⑤ | 받기 전 확인 | 확인 후 결정 |
+| [날씨누리 과거관측(요소별)](https://www.weather.go.kr/w/weather/land/past-obs/obs-by-element.do?stn=108) 서울(108) | 기상청 날씨누리 | 일별 평균·최고·최저기온, 강수량, 신적설 (ASOS 관측값) | ① ⑤ | 공공누리 1유형(출처표시). [기상청 저작권정책](https://www.kma.go.kr/kma/guide/copyright.jsp) 기준이고 과거관측 페이지에는 표시가 없음 (2026-12-01 확인) | 가공본 가능 |
 
 **선택 (여유가 있을 때)**
 
@@ -424,5 +457,4 @@ by_age = loaders.drop_other_age(rent)
 | `availability/` | OA-22382 | 2024년 1~4분기, 2025년 1~4분기 zip 8개 | 2026-11-25 | |
 | `subway_ridership/` | OA-12921 | 2024년 1~12월 CSV, 2025년(20251231 기준) CSV | 2026-11-25 | |
 | `subway_stations/` | 역사마스터 | CSV 1개 (저장소에 올리지 않음) | 2026-11-25 | |
-| `usage_hourly/` | OA-15245 | 아직 안 받음 | | |
-| `weather/` | ASOS | 아직 안 받음 | | |
+| `weather/` | 날씨누리 과거관측(요소별) 서울(108) | 2022~2026년 × 5요소(평균기온·최고기온·최저기온·강수량·신적설) html 25개. 2026년은 11월 30일까지 | 2026-12-01 | |

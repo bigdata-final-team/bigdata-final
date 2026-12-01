@@ -98,14 +98,13 @@ def criteria_note(*parts: str) -> str:
 # viz.add_source(fig, "rent_history", "stations")처럼 키로 쓴다. README "데이터 출처" 표와 같은 이름이다.
 SOURCES: dict[str, str] = {
     "usage_monthly": "서울 열린데이터광장 「서울시 공공자전거 따릉이 이용정보(월별)」(OA-15248)",
-    "usage_hourly": "서울 열린데이터광장 「서울시 공공자전거 이용정보(시간대별)」(OA-15245)",
     "new_members": "서울 열린데이터광장 「서울시 공공자전거 따릉이 신규가입자 정보(일별)」(OA-15243)",
     "rent_history": "서울 열린데이터광장 「서울시 공공자전거 따릉이 대여이력 정보」(OA-15182)",
     "availability": "서울 열린데이터광장 「서울시 대여소별 공공자전거 따릉이 대여가능 수량」(OA-22382)",
     "stations": "서울 열린데이터광장 「서울시 공공자전거 따릉이 대여소 정보」(OA-13252)",
     "subway_ridership": "서울 열린데이터광장 「서울교통공사 역별 일별 시간대별 승하차인원」(OA-12921)",
     "subway_stations": "서울 열린데이터광장 「서울시 역사마스터 정보」(OA-21232)",
-    "asos": "기상청 기상자료개방포털 「종관기상관측(ASOS)」 서울 지점",
+    "asos": "기상청 날씨누리 「과거관측(요소별)」 서울(108) 지점",
     "holidays": "우주항공청 월력요항(관보), 관공서의 공휴일에 관한 규정",
     "osm": "© OpenStreetMap contributors",
 }
