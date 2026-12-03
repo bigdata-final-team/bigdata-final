@@ -969,25 +969,57 @@ def rent_history_to_parquet(
     )
 
 
+SHORT_ROUND_TRIP_COLUMNS = ("대여소번호", "반납대여소번호", "이용시간_분")
+
+
+def short_round_trip(rent: pd.DataFrame) -> pd.Series:
+    """같은 대여소에 config.SHORT_ROUND_TRIP_MAX_MIN분(1분) 이하로 반납한 기록(짧은 왕복)이면 True.
+
+    대여소번호·반납대여소번호·이용시간_분 컬럼이 있어야 한다. 반납 대여소나 이용시간이 빈 기록은 False.
+    2026년 월별 csv에만 있는 기록이다(README "판정 기준", 02 5-1).
+    """
+    same = rent["대여소번호"].astype("string") == rent["반납대여소번호"].astype("string")
+    short = rent["이용시간_분"].le(config.SHORT_ROUND_TRIP_MAX_MIN)
+    return (same & short).fillna(False).astype(bool)
+
+
 def load_rent_history(
     months: Iterable[str] | None = None,
     columns: Iterable[str] | None = None,
     filters: list | None = None,
+    drop_short_round_trips: bool = True,
 ) -> pd.DataFrame:
     """rent_history_to_parquet()로 만든 parquet를 읽는다.
 
     months=["2024-05", "2024-06"], columns=["대여일시", "대여소번호"]처럼 필요한 만큼만 읽는다.
     filters는 pyarrow 형식: [("이용시간_분", ">", 0)]
 
-    원본 값은 거르지 않고 그대로 둔다. 2024-12 기준으로 확인한 것:
+    짧은 왕복(short_round_trip(), 같은 대여소에 1분 이하로 반납)은 기본으로 뺀다(README "판정 기준").
+    2026년 월별 csv에만 있는 기록이라 2024·2025년분은 바뀌지 않는다. columns에 없어도 판정에 필요한
+    컬럼을 함께 읽었다가 뺀다. 뺀 건수는 결과의 attrs["짧은왕복_제외"]에 남는다.
+    짧은 왕복 자체를 볼 때(02 5-1)만 drop_short_round_trips=False로 읽는다.
+
+    그 밖의 원본 값은 거르지 않고 그대로 둔다. 2024-12 기준으로 확인한 것:
     - 생년에 0, 1901, 2099 같은 값이 있다 → age_band()가 연령대로 바꾸면서 '기타'로 보낸다
     - 반납대여소번호가 빈 기록이 있다(약 0.5%). 대여소 목록에 없는 반납 번호(00003, 099xx, 88888)도
       아주 조금 있다(센터·정비 코드로 보임)
     - 이용시간 0분, 이용거리 0m 기록이 있다 → 제외 기준은 분석에서 정한다
     """
-    return _read_monthly_parquet(
-        config.DATA_INTERIM / "rent_history", months, columns, filters, RENT_CATEGORIES
-    )
+    folder = config.DATA_INTERIM / "rent_history"
+    if not drop_short_round_trips:
+        return _read_monthly_parquet(folder, months, columns, filters, RENT_CATEGORIES)
+
+    cols = None if columns is None else list(columns)
+    read_cols = None if cols is None else list(dict.fromkeys([*cols, *SHORT_ROUND_TRIP_COLUMNS]))
+    df = _read_monthly_parquet(folder, months, read_cols, filters, RENT_CATEGORIES)
+    short = short_round_trip(df)
+    n_short = int(short.sum())
+    if n_short:
+        df = df.loc[~short].reset_index(drop=True)
+    if cols is not None:
+        df = df[cols]
+    df.attrs["짧은왕복_제외"] = n_short
+    return df
 
 
 # ---- 대여소별 대여가능 수량(1시간) OA-22382 ------------------------------------------

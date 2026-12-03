@@ -123,6 +123,7 @@
 | 연령대 '기타'·이상치 | 연령을 쓰는 분석(④ 등)에서만 '기타' 행과 연령대 표에 없는 코드(신규가입자 2025-04-07~09의 `AGE_009` 5건 등)를 뺀다. 전체 이용량·이용 유형 집계에는 남긴다 | `loaders.drop_other_age()` | ① ④ ⑤ |
 | 성별 결측 | 성별이 빈 이용은 성별을 쓰는 분석에서만 빼고, 기간마다 결측 비중을 함께 적는다. 전체 이용량·연령대 집계에는 남긴다. 결측 비중이 기간마다 달라 남녀 **건수**의 증감률은 결측이 줄어든 만큼 부풀려지므로, 기간끼리는 **비중**으로 비교한다 | 없음 (노트북에서 `df[df["성별"].notna()]`) | ① ④ |
 | 이용이 적은 대여소 | 그 달 대여가 **5건 이하**인 대여소는 대여소 단위 분석(③ 대여소 군집·지도, 통근 지수)에서 그 달 뺀다. 노선에는 이용 건수로 빼는 기준을 두지 않는다 | `config.STATION_LOW_USE_RENTALS = 5`, `routes.station_rentals()` | ② ③ |
+| 짧은 왕복 | 대여이력에서 같은 대여소에 **1분 이하**로 반납한 기록(빌렸다가 곧바로 돌려준 기록)은 대여로 세지 않는다. 2026년 월별 csv에만 상반기 520,794건 들어 있고, 2024·2025년 파일(24달 모두 0건)과 월별 이용정보에는 없다. 대여이력으로 내는 모든 표(노선 판정, 이용 유형, 연령대·시간대·대여소 집계)에서 뺀다 (2026-12-03 정함, 02 5-1, [#40](https://github.com/bigdata-final-team/bigdata-final/issues/40)) | `config.SHORT_ROUND_TRIP_MAX_MIN = 1`, `loaders.short_round_trip()`, `loaders.load_rent_history()`가 기본으로 뺌 | ② ③ ④ ⑤ |
 | 추세·예측 기간 | 전체·연령대별 이용량, 신규가입자: **2022년 1월~2026년 6월**. 출퇴근·여가·생활 유형별 이용량: 대여소 정보가 있는 **2024년 1월~2026년 6월** | `config.TREND_PERIOD`, `config.TYPE_TREND_PERIOD` | ① ④ ⑤ |
 | 예측용 유형별 시계열 | **대여이력**에 위 노선 판정과 이용 유형을 적용해 달마다 출퇴근·여가·생활 이용건수를 센다. 기간은 위 유형별 추세·예측 기간(2024년 1월~2026년 6월). 시간대별 이용정보(OA-15245)는 반납 대여소가 없어 노선 판정을 할 수 없으므로 쓰지 않는다 (2026-12-01 정함) | `routes.use_type_counts()`, `config.TYPE_TREND_PERIOD` | ⑤ |
 | 역 거리 구분 (선택 분석) | 역 인근 **300m 이하**, 역에서 먼 대여소 **1km 초과**, 그 사이는 '중간'. 역사마스터의 역 대표 좌표까지 거리 | `config.NEAR_STATION_M = 300`, `config.FAR_STATION_M = 1000` | ③ |
@@ -144,7 +145,7 @@
 - 예측은 과거 추세를 늘린 것이라 요금 개편이나 대여소 증설 같은 정책 변화는 반영하지 못합니다.
 - 날씨는 기상청 ASOS 서울(108) 관측소 한 곳의 값으로 서울 전체를 대신합니다.
 - 대여소 정보는 6월·12월 기준 스냅샷이라, 기간 중 생기거나 없어진 대여소는 시점이 어긋날 수 있습니다.
-- 대여이력 2026년분(월별 csv)에는 같은 대여소에 1분 이하로 반납한 기록(짧은 왕복)이 상반기에 520,794건 들어 있습니다. 2024·2025년 파일과 월별 이용정보에는 없어서, 2026년에는 대여이력이 월별 이용정보보다 달마다 2.8~3.2% 많습니다. 그래서 대여이력으로 낸 2026년 상반기 증가율이 부풀어 보입니다(+4.4%, 짧은 왕복을 빼면 +1.5%, 월별 이용정보 +1.4%). 전체 이용의 증감은 월별 이용정보(02) 숫자를 쓰고, 대여이력으로 낸 2026년 값은 이 기록을 뺀 뒤에 씁니다 (02 5-1, [#40](https://github.com/bigdata-final-team/bigdata-final/issues/40)).
+- 대여이력 2026년분(월별 csv)에는 같은 대여소에 1분 이하로 반납한 기록(짧은 왕복)이 상반기에 520,794건 들어 있습니다. 2024·2025년 파일과 월별 이용정보에는 없어서, 2026년에는 대여이력이 월별 이용정보보다 달마다 2.8~3.2% 많습니다. 그대로 두면 대여이력으로 낸 2026년 상반기 증가율이 부풀어 보여서(+4.4%, 짧은 왕복을 빼면 +1.5%, 월별 이용정보 +1.4%), 이 기록은 대여로 세지 않고 뺍니다([판정 기준](#판정-기준), 02 5-1, [#40](https://github.com/bigdata-final-team/bigdata-final/issues/40)). 03·04·05의 2026년 값은 뺀 뒤의 값입니다. 전체 이용의 증감은 월별 이용정보(02) 숫자를 씁니다.
 - 지하철 자료를 쓸 때는 서울교통공사 1~8호선 중 공사 관할 구간만 포함된다는 점을 적습니다.
 - 신규가입자는 가입 건수라서 실제 이용량과 다르고, 출퇴근·여가·생활로 나눌 수 없습니다. 2025년 4월부터 연령대 '기타'가 월 가입의 4~10%로 늘었습니다 (그전에는 0.2% 안팎). '기타'를 빼고 구한 연령 구성을 2025년 4월 전후로 비교할 때는 '기타' 비중을 함께 적습니다.
 - 그래프·표마다 해당하는 한계를 함께 적습니다.
@@ -296,7 +297,7 @@ loaders.save_parquet(df, "tmp", where="interim")   # 올리지 않을 중간 결
 
 - `loaders.rent_history_to_parquet()`가 대여이력 zip(2026년분은 월별 csv)을 풀지 않고 읽어 `data/interim/rent_history/2024-01.parquet`처럼 달마다 저장합니다. 대여가능 수량도 같은 방식(`availability/`)입니다.
 - 원본에서 다시 만들 수 있는 파일이라 git에 올리지 않습니다. 이미 만든 달은 건너뛰므로 노트북을 다시 실행해도 빠릅니다.
-- `route_stats_2024_2026.parquet`: 01의 3절이 2024년 1월~2026년 6월을 한 번에 `routes.build_route_stats()`로 만든 달 × 구간 × 노선 통계 캐시.
+- `route_stats_2024_2026_v2.parquet`: 01의 3절이 2024년 1월~2026년 6월을 한 번에 `routes.build_route_stats()`로 만든 달 × 구간 × 노선 통계 캐시. 짧은 왕복을 빼고 만든 것이라 이름에 `_v2`를 붙였다(#40). 예전 `route_stats_2024_2026.parquet`(Release `data`에 든 것)는 짧은 왕복이 들어 있어 쓰지 않는다.
 
 ### notebooks/ — 분석 노트북
 
@@ -342,8 +343,8 @@ import 순서는 ruff의 정렬 규칙(I001)에 맞춘 것입니다. 순서가 �
 
 | 모듈 | 하는 일 | 주요 함수 |
 |------|---------|-----------|
-| `config` | 폴더 경로, [판정 기준](#판정-기준)의 정한 값, 그래프에 적을 기준 문구와 출처 문구 | `DATA_RAW`, `COMMUTE_AM_HOURS`, `COMMUTE_PM_HOURS`, `COMMUTE_ABSENT_DAYS`, `COMMUTE_MIN_DAYS`, `USE_TYPES`, `RENT_AGE_RANGE`, `STATION_LOW_USE_RENTALS`, `TREND_PERIOD`, `TYPE_TREND_PERIOD`, `NEAR_STATION_M`, `SOURCES`, `criteria_note()` |
-| `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `load_weather_monthly()`, `load_weather_daily()`, `age_band(생년, 연도)`, `drop_other_age(df)` |
+| `config` | 폴더 경로, [판정 기준](#판정-기준)의 정한 값, 그래프에 적을 기준 문구와 출처 문구 | `DATA_RAW`, `COMMUTE_AM_HOURS`, `COMMUTE_PM_HOURS`, `COMMUTE_ABSENT_DAYS`, `COMMUTE_MIN_DAYS`, `USE_TYPES`, `RENT_AGE_RANGE`, `STATION_LOW_USE_RENTALS`, `SHORT_ROUND_TRIP_MAX_MIN`, `TREND_PERIOD`, `TYPE_TREND_PERIOD`, `NEAR_STATION_M`, `SOURCES`, `criteria_note()` |
+| `loaders` | 원본 읽기. 인코딩·컬럼명·값 표기를 통일한다 | `load_usage_monthly()`, `load_new_members()`, `load_stations()`, `load_stations_union()`, `load_subway_ridership()`, `load_subway_stations()`, `load_weather_monthly()`, `load_weather_daily()`, `load_rent_history()`(짧은 왕복은 기본으로 뺌), `short_round_trip(rent)`, `age_band(생년, 연도)`, `drop_other_age(df)` |
 | | 대여이력·대여가능 수량 zip(대여이력 2026년분은 월별 csv) → 월별 parquet | `available_months("rent_history", 2026)`, `rent_history_to_parquet(2024)`, `load_rent_history(months=...)`, `availability_to_parquet()`, `load_availability()` |
 | | 저장·캐시 | `save_parquet()`, `read_parquet()`, `cached(name, 함수)` |
 | `calendar_kr` | 공휴일(2022~2026), 평일/주말·공휴일 구분, 출근/퇴근 구간 | `add_time_columns(df, "대여일시")`, `day_kind()`, `time_band()`, `count_days()`, `calendar_table()` |

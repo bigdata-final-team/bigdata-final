@@ -14,6 +14,8 @@
 - 이용 유형: 평일에 출퇴근 노선으로(같은 달·같은 구간) 탄 이용은 "출퇴근", 나머지는 모두 "여가·생활".
   출퇴근 시간대 밖에서 반복되는 노선도 여가·생활이다.
 - 대여소 단위 분석에서는 그 달 대여 STATION_LOW_USE_RENTALS(5)건 이하인 대여소를 뺀다(station_rentals).
+- 짧은 왕복(같은 대여소에 1분 이하로 반납, 2026년분에만 있음)은 대여로 세지 않는다.
+  build_route_stats()는 loaders.load_rent_history()의 기본대로 이 기록을 뺀 대여이력으로 센다.
 
     from src import loaders, routes
     stats = routes.build_route_stats([f"2024-{m:02d}" for m in range(1, 13)])
@@ -94,6 +96,7 @@ def route_stats(rent: pd.DataFrame, labor_day_as_holiday: bool = False) -> pd.Da
     - 평일일수·휴일일수: 그 달 달력의 평일(공휴일 제외)·주말·공휴일 수. 반복 기준의 기준이 된다
     - 반납대여소번호가 빈 기록(반납 정보 없음)은 뺀다
     한 달 중 며칠만 든 표를 넣어도 평일일수는 그 달 전체 날 수다.
+    짧은 왕복은 여기서 따로 빼지 않는다. loaders.load_rent_history()로 읽은 표에는 이미 빠져 있다.
     """
     counts = _route_counts(rent, labor_day_as_holiday).reset_index()
     return _finish(counts, labor_day_as_holiday)
@@ -108,6 +111,7 @@ def build_route_stats(
     월별 파일에 다른 달 대여가 조금 섞여 있으면 그 달로 옮겨 센다. 고른 달(months) 밖의 대여는 뺀다.
     결과의 attrs["평일일수"], attrs["휴일일수"]에 고른 달들의 날 수 합을 남긴다.
     attrs는 parquet로 저장하면 사라지지만, 달마다의 날 수는 평일일수·휴일일수 컬럼에 남는다.
+    짧은 왕복(같은 대여소에 1분 이하로 반납)은 빼고 센다(loaders.load_rent_history의 기본).
     """
     months = sorted(months)
     total: pd.DataFrame | None = None
@@ -121,7 +125,11 @@ def build_route_stats(
         total = part if total is None else total.add(part, fill_value=0)
         days = days + count_days(ym, ym, labor_day_as_holiday)
         if verbose:
-            print(f"  {ym}: 대여 {len(rent):,}건, 누적 달×구간×노선 {len(total):,}개")
+            short = rent.attrs.get("짧은왕복_제외", 0)
+            print(
+                f"  {ym}: 대여 {len(rent):,}건(짧은 왕복 {short:,}건 뺌), "
+                f"누적 달×구간×노선 {len(total):,}개"
+            )
     if total is None:
         raise ValueError("months가 비어 있다")
     out = _finish(total.fillna(0).astype("int32").reset_index(), labor_day_as_holiday)
