@@ -272,7 +272,8 @@ bigdata-final/
 ├─ notebooks/      분석 단계별 Jupyter 노트북
 ├─ src/            여러 노트북에서 같이 쓰는 함수와 설정값 (.py)
 ├─ figures/        분석 그림. 노트북마다 figures/<노트북 파일 이름>/ 폴더 (viz.save_fig가 만든다)
-├─ presentation/   발표 자료(.pptx). 숫자는 노트북 출력, 그림은 figures/에서 가져온다
+├─ presentation/   발표 자료(.pptx). 숫자는 노트북 출력에서 가져온다. final_presentation은 15장 초안(그림은 figures/),
+│                  final_presentation_10min은 10분 발표용 9장(차트는 PowerPoint 차트라 고칠 수 있다)
 ├─ scripts/        데이터 Release 묶기·받기(data_release.py), 클라우드 세션 준비(cloud_setup.sh)
 ├─ check_env.py      환경 설치 확인 스크립트
 ├─ environment.yml   conda env 정의 (로컬 설치용)
