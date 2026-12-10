@@ -98,6 +98,8 @@
 | `final_presentation_story.pptx` | 발표용 32장(본문 27장 + 부록 5장). [문제 제기](#문제-제기)에서 시작해 지금까지 → 지금 → 앞으로의 시간 순서로 다섯 질문에 답한다 |
 | `final_presentation_story.pdf` | 같은 내용의 PDF(글꼴 포함). 발표 PC에 IBM Plex Sans KR이 없을 때 쓴다 |
 | `final_presentation.pptx` | 초안 15장. 다섯 질문의 답을 먼저 보여 주는 순서이고 서식도 다르다. 이 15장의 내용은 발표용에 모두 들어 있다 |
+| `final_presentation_apple_v2.pptx` | 37장(본문 30장 + 부록 7장). 32장 판에 진행 과정(7쪽), 기법을 고른 이유(8쪽), 날씨의 몫을 LightGBM으로 떼어 낸 쪽(12쪽), 부록 LightGBM 검증 2장(34~35쪽)을 더했다. 아래 쪽 표는 32장 판 기준이다 |
+| `final_presentation_apple_v2.pdf` | 37장 판의 PDF |
 
 숫자는 [결과 요약](#결과-요약) 표와 노트북 출력에서 옮겼습니다. 쪽마다 바닥글에 근거 노트북·절과 데이터 출처가 있고, 발표자 노트에 앞뒤 쪽을 잇는 문장이 있습니다.
 
